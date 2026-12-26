@@ -1,0 +1,19 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Data runtime lokal (tidak pernah masuk repo)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Dashboard (Tauri + frontend)
+dashboard/node_modules/
+dashboard/dist/
+dashboard/src-tauri/target/
+dashboard/src-tauri/gen/
+
+# Umum
+.DS_Store
+.env

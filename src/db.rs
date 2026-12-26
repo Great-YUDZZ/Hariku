@@ -1,0 +1,658 @@
+//! Lapisan SQLite Hariku.
+//!
+//! Semua data tersimpan lokal dalam satu file SQLite. Modul ini adalah
+//! satu-satunya tempat yang menyentuh SQL, sehingga query laporan dan
+//! skema terpusat di sini. Lihat `docs/ERD.md` untuk diagram relasinya
+//! dan `docs/API.md` untuk kontrak perintah kontrol.
+
+use crate::models::{ActivityInterval, FocusSegment, MusicEndReason, MusicSession};
+use rusqlite::{params, Connection};
+use serde::Serialize;
+use std::path::Path;
+
+/// Versi skema saat ini. Migrasi dilakukan bertahap berdasarkan
+/// PRAGMA user_version, bukan dengan menghapus data pengguna.
+const SCHEMA_VERSION: i64 = 1;
+
+/// Lapisan database tipis di atas satu koneksi SQLite.
+pub struct Db {
+    conn: Connection,
+}
+
+impl Db {
+    /// Membuka (dan bila perlu membuat) database pada `path`.
+    /// Direktori induk dibuat otomatis bila belum ada.
+    pub fn open(path: &Path) -> Result<Self, rusqlite::Error> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).ok();
+            }
+        }
+        let conn = Connection::open(path)?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let db = Self { conn };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    /// Membuat tabel pada instalasi baru atau menaikkan versi skema.
+    /// Sekarang baru versi 1; fungsi ini sengaja dipisah supaya migrasi
+    /// berikutnya tinggal menambah blok `if version < 2`.
+    fn migrate(&self) -> Result<(), rusqlite::Error> {
+        let version: i64 = self
+            .conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version >= SCHEMA_VERSION {
+            return Ok(());
+        }
+        self.conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS focus_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                app_id TEXT NOT NULL,
+                window_title TEXT,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL,
+                day TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_focus_day ON focus_sessions(day);
+            CREATE INDEX IF NOT EXISTS idx_focus_app ON focus_sessions(app_id);
+
+            CREATE TABLE IF NOT EXISTS music_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player TEXT NOT NULL,
+                track_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL DEFAULT '',
+                album TEXT NOT NULL DEFAULT '',
+                length_us INTEGER NOT NULL DEFAULT 0,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL,
+                played_seconds INTEGER NOT NULL DEFAULT 0,
+                end_reason TEXT NOT NULL,
+                is_replay INTEGER NOT NULL DEFAULT 0,
+                day TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_music_day ON music_sessions(day);
+            CREATE INDEX IF NOT EXISTS idx_music_track ON music_sessions(title, artist);
+
+            CREATE TABLE IF NOT EXISTS activity_intervals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                ended_at INTEGER NOT NULL,
+                day TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_activity_day ON activity_intervals(day);
+
+            CREATE TABLE IF NOT EXISTS notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day TEXT NOT NULL,
+                mood TEXT,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_notes_day ON notes(day);
+
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            ",
+        )?;
+        self.conn
+            .pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        Ok(())
+    }
+
+    // --- Penulisan sesi dari daemon ---
+
+    pub fn insert_focus_segment(&self, seg: &FocusSegment) -> Result<usize, rusqlite::Error> {
+        if seg.seconds() <= 0 {
+            return Ok(0);
+        }
+        self.conn.execute(
+            "INSERT INTO focus_sessions (app_id, window_title, started_at, ended_at, day)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![seg.app_id, seg.window_title, seg.started_at, seg.ended_at, seg.day],
+        )
+    }
+
+    pub fn insert_music_session(&self, s: &MusicSession) -> Result<usize, rusqlite::Error> {
+        self.conn.execute(
+            "INSERT INTO music_sessions
+             (player, track_id, title, artist, album, length_us, started_at, ended_at,
+              played_seconds, end_reason, is_replay, day)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                s.player,
+                s.track_id,
+                s.title,
+                s.artist,
+                s.album,
+                s.length_us,
+                s.started_at,
+                s.ended_at,
+                s.played_seconds,
+                s.end_reason.as_str(),
+                s.is_replay as i64,
+                s.day
+            ],
+        )
+    }
+
+    pub fn insert_activity_interval(&self, iv: &ActivityInterval) -> Result<usize, rusqlite::Error> {
+        if iv.seconds() <= 0 {
+            return Ok(0);
+        }
+        self.conn.execute(
+            "INSERT INTO activity_intervals (kind, started_at, ended_at, day)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![iv.kind.as_str(), iv.started_at, iv.ended_at, iv.day],
+        )
+    }
+
+    // --- Settings ---
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, rusqlite::Error> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
+        let mut rows = stmt.query(params![key])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(row.get(0)?))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<usize, rusqlite::Error> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )
+    }
+
+    /// Status pause perekaman. Disimpan di database supaya bertahan
+    /// saat daemon restart, dan bisa dibalik oleh CLI, dashboard,
+    /// maupun tombol pada dashboard.
+    pub fn is_paused(&self) -> bool {
+        self.get_setting("paused")
+            .ok()
+            .flatten()
+            .map(|v| v == "1")
+            .unwrap_or(false)
+    }
+
+    pub fn set_paused(&self, paused: bool) -> Result<(), rusqlite::Error> {
+        self.set_setting("paused", if paused { "1" } else { "0" })?;
+        Ok(())
+    }
+
+    /// Daftar aplikasi privat: durasinya tetap dicatat, tetapi judul
+    /// window dibuang sebelum disimpan.
+    pub fn private_apps(&self) -> Vec<String> {
+        match self.get_setting("private_apps") {
+            Ok(Some(raw)) => serde_json::from_str(&raw).unwrap_or_default(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn set_private_apps(&self, apps: &[String]) -> Result<(), rusqlite::Error> {
+        let raw = serde_json::to_string(apps).unwrap_or_else(|_| "[]".to_string());
+        self.set_setting("private_apps", &raw)?;
+        Ok(())
+    }
+
+    // --- Jurnal ---
+
+    pub fn add_note(
+        &self,
+        day: &str,
+        mood: Option<&str>,
+        body: &str,
+        created_at: i64,
+    ) -> Result<usize, rusqlite::Error> {
+        self.conn.execute(
+            "INSERT INTO notes (day, mood, body, created_at) VALUES (?1, ?2, ?3, ?4)",
+            params![day, mood, body, created_at],
+        )
+    }
+
+    pub fn notes_for_day(&self, day: &str) -> Result<Vec<NoteRow>, rusqlite::Error> {
+        self.query_notes("SELECT day, mood, body, created_at FROM notes WHERE day = ?1 ORDER BY created_at", params![day])
+    }
+
+    pub fn notes_for_month(&self, month: &str) -> Result<Vec<NoteRow>, rusqlite::Error> {
+        self.query_notes(
+            "SELECT day, mood, body, created_at FROM notes WHERE substr(day,1,7) = ?1 ORDER BY day, created_at",
+            params![month],
+        )
+    }
+
+    fn query_notes(
+        &self,
+        sql: &str,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<NoteRow>, rusqlite::Error> {
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map(args, |row| {
+            Ok(NoteRow {
+                day: row.get(0)?,
+                mood: row.get(1)?,
+                body: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    // --- Penghapusan (privasi pengguna) ---
+
+    /// Menghapus semua data pada satu hari. Mengembalikan jumlah baris
+    /// terhapus per tabel untuk dilaporkan ke pengguna.
+    pub fn delete_by_day(&self, day: &str) -> Result<DeleteCounts, rusqlite::Error> {
+        Ok(DeleteCounts {
+            focus: self.conn.execute("DELETE FROM focus_sessions WHERE day = ?1", params![day])?,
+            music: self.conn.execute("DELETE FROM music_sessions WHERE day = ?1", params![day])?,
+            activity: self
+                .conn
+                .execute("DELETE FROM activity_intervals WHERE day = ?1", params![day])?,
+            notes: self.conn.execute("DELETE FROM notes WHERE day = ?1", params![day])?,
+        })
+    }
+
+    /// Menghapus data satu aplikasi berdasarkan app_id fokus atau
+    /// nama player musik yang sama persis.
+    pub fn delete_by_app(&self, app_id: &str) -> Result<DeleteCounts, rusqlite::Error> {
+        Ok(DeleteCounts {
+            focus: self
+                .conn
+                .execute("DELETE FROM focus_sessions WHERE app_id = ?1", params![app_id])?,
+            music: self
+                .conn
+                .execute("DELETE FROM music_sessions WHERE player = ?1", params![app_id])?,
+            activity: 0,
+            notes: 0,
+        })
+    }
+
+    // --- Laporan ---
+
+    fn sum_where(&self, sql: &str, args: impl rusqlite::Params) -> i64 {
+        let mut stmt = match self.conn.prepare(sql) {
+            Ok(s) => s,
+            Err(_) => return 0,
+        };
+        stmt.query_row(args, |row| row.get::<_, Option<i64>>(0))
+            .ok()
+            .flatten()
+            .unwrap_or(0)
+    }
+
+    fn top_apps(&self, day_filter: &str, value: &str) -> Vec<AppTotal> {
+        // day_filter adalah kondisi SQL statis dari kode sendiri
+        // ("day = ?1" atau "substr(day,1,7) = ?1"), bukan input pengguna,
+        // jadi aman digabungkan ke string SQL. Nilai selalu lewat parameter.
+        let sql = format!(
+            "SELECT app_id, SUM(ended_at - started_at) AS secs, COUNT(*) AS segs
+             FROM focus_sessions WHERE {day_filter}
+             GROUP BY app_id ORDER BY secs DESC LIMIT 10"
+        );
+        let mut stmt = match self.conn.prepare(&sql) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        let apps = stmt
+            .query_map(params![value], |row| {
+                Ok(AppTotal {
+                    app_id: row.get(0)?,
+                    seconds: row.get(1)?,
+                    segments: row.get(2)?,
+                    example_title: None,
+                })
+            })
+            .ok();
+        let mut out: Vec<AppTotal> = match apps {
+            Some(rows) => rows.filter_map(|r| r.ok()).collect(),
+            None => Vec::new(),
+        };
+        // Judul contoh diambil terpisah per aplikasi agar query utama tetap
+        // sederhana dan judul privat (NULL) tidak pernah bocor.
+        for app in out.iter_mut() {
+            let filter2 = day_filter.replace("?1", "?2");
+            let sql_t = format!(
+                "SELECT window_title FROM focus_sessions
+                 WHERE app_id = ?1 AND {filter2} AND window_title IS NOT NULL
+                 ORDER BY started_at DESC LIMIT 1"
+            );
+            if let Ok(mut st) = self.conn.prepare(&sql_t) {
+                app.example_title = st
+                    .query_row(rusqlite::params![app.app_id, value], |row| row.get::<_, String>(0))
+                    .ok();
+            }
+        }
+        out
+    }
+
+    fn top_tracks(&self, day_filter: &str, value: &str) -> Vec<TrackTotal> {
+        let sql = format!(
+            "SELECT title, artist,
+                    SUM(played_seconds) AS played,
+                    COUNT(*) AS plays,
+                    SUM(CASE WHEN end_reason = 'skipped' THEN 1 ELSE 0 END) AS skips,
+                    SUM(CASE WHEN end_reason = 'completed' THEN 1 ELSE 0 END) AS completions,
+                    SUM(is_replay) AS replays
+             FROM music_sessions WHERE {day_filter}
+             GROUP BY title, artist ORDER BY played DESC LIMIT 10"
+        );
+        let mut stmt = match self.conn.prepare(&sql) {
+            Ok(s) => s,
+            Err(_) => return Vec::new(),
+        };
+        let collected: Vec<TrackTotal> = match stmt.query_map(params![value], |row| {
+            Ok(TrackTotal {
+                title: row.get(0)?,
+                artist: row.get(1)?,
+                played_seconds: row.get(2)?,
+                plays: row.get(3)?,
+                skips: row.get(4)?,
+                completions: row.get(5)?,
+                replays: row.get(6)?,
+            })
+        }) {
+            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
+            Err(_) => Vec::new(),
+        };
+        collected
+    }
+
+    /// Ringkasan satu hari untuk tile dashboard dan CLI `today`.
+    pub fn day_summary(&self, day: &str) -> Result<DaySummary, rusqlite::Error> {
+        let focus_sql = "SELECT COALESCE(SUM(ended_at - started_at),0) FROM focus_sessions WHERE day = ?1";
+        let (first_active, last_active) = {
+            let mut stmt = self.conn.prepare(
+                "SELECT MIN(started_at), MAX(ended_at) FROM activity_intervals
+                 WHERE day = ?1 AND kind = 'active'",
+            )?;
+            stmt.query_row(params![day], |row| {
+                Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?))
+            })?
+        };
+        Ok(DaySummary {
+            day: day.to_string(),
+            active_seconds: self.sum_where(focus_sql, params![day]),
+            laptop_on_seconds: self.sum_where(
+                "SELECT COALESCE(SUM(ended_at - started_at),0) FROM activity_intervals WHERE day = ?1",
+                params![day],
+            ),
+            idle_seconds: self.sum_where(
+                "SELECT COALESCE(SUM(ended_at - started_at),0) FROM activity_intervals WHERE day = ?1 AND kind = 'idle'",
+                params![day],
+            ),
+            first_active_at: first_active,
+            last_active_at: last_active,
+            top_apps: self.top_apps("day = ?1", day),
+            top_tracks: self.top_tracks("day = ?1", day),
+            notes: self.notes_for_day(day)?,
+        })
+    }
+
+    /// Ringkasan satu bulan untuk tile "Bulan Ini" dan CLI `month`.
+    /// Format bulan adalah `YYYY-MM`.
+    pub fn month_summary(&self, month: &str) -> Result<MonthSummary, rusqlite::Error> {
+        let active_days: i64 = {
+            let mut stmt = self.conn.prepare(
+                "SELECT COUNT(DISTINCT day) FROM focus_sessions WHERE substr(day,1,7) = ?1",
+            )?;
+            stmt.query_row(params![month], |row| row.get(0))?
+        };
+        let top_artists = {
+            let mut stmt = self.conn.prepare(
+                "SELECT artist, SUM(played_seconds) AS played, COUNT(*) AS plays
+                 FROM music_sessions WHERE substr(day,1,7) = ?1 AND artist <> ''
+                 GROUP BY artist ORDER BY played DESC LIMIT 10",
+            )?;
+            let rows = stmt.query_map(params![month], |row| {
+                Ok(ArtistTotal {
+                    artist: row.get(0)?,
+                    played_seconds: row.get(1)?,
+                    plays: row.get(2)?,
+                })
+            })?;
+            rows.filter_map(|r| r.ok()).collect()
+        };
+        Ok(MonthSummary {
+            month: month.to_string(),
+            active_days,
+            focus_seconds: self.sum_where(
+                "SELECT COALESCE(SUM(ended_at - started_at),0) FROM focus_sessions WHERE substr(day,1,7) = ?1",
+                params![month],
+            ),
+            music_seconds: self.sum_where(
+                "SELECT COALESCE(SUM(played_seconds),0) FROM music_sessions WHERE substr(day,1,7) = ?1",
+                params![month],
+            ),
+            laptop_on_seconds: self.sum_where(
+                "SELECT COALESCE(SUM(ended_at - started_at),0) FROM activity_intervals WHERE substr(day,1,7) = ?1",
+                params![month],
+            ),
+            top_apps: self.top_apps("substr(day,1,7) = ?1", month),
+            top_tracks: self.top_tracks("substr(day,1,7) = ?1", month),
+            top_artists,
+            notes: self.notes_for_month(month)?,
+        })
+    }
+
+    /// Kondisi fokus terkini menurut database (segmen terakhir per hari ini).
+    /// Dipakai CLI `status` dan dashboard saat daemon tidak menjawab.
+    pub fn last_focus(&self) -> Result<Option<FocusSegment>, rusqlite::Error> {
+        let mut stmt = self.conn.prepare(
+            "SELECT app_id, window_title, started_at, ended_at, day
+             FROM focus_sessions ORDER BY ended_at DESC LIMIT 1",
+        )?;
+        let mut rows = stmt.query([])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(FocusSegment {
+                app_id: row.get(0)?,
+                window_title: row.get(1)?,
+                started_at: row.get(2)?,
+                ended_at: row.get(3)?,
+                day: row.get(4)?,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+// --- Baris hasil laporan (serializable untuk CLI JSON dan dashboard) ---
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppTotal {
+    pub app_id: String,
+    pub seconds: i64,
+    pub segments: i64,
+    /// Judul window contoh terakhir. None pada aplikasi privat.
+    pub example_title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TrackTotal {
+    pub title: String,
+    pub artist: String,
+    pub played_seconds: i64,
+    pub plays: i64,
+    pub skips: i64,
+    pub completions: i64,
+    pub replays: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ArtistTotal {
+    pub artist: String,
+    pub played_seconds: i64,
+    pub plays: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct NoteRow {
+    pub day: String,
+    pub mood: Option<String>,
+    pub body: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeleteCounts {
+    pub focus: usize,
+    pub music: usize,
+    pub activity: usize,
+    pub notes: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DaySummary {
+    pub day: String,
+    pub active_seconds: i64,
+    pub laptop_on_seconds: i64,
+    pub idle_seconds: i64,
+    pub first_active_at: Option<i64>,
+    pub last_active_at: Option<i64>,
+    pub top_apps: Vec<AppTotal>,
+    pub top_tracks: Vec<TrackTotal>,
+    pub notes: Vec<NoteRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MonthSummary {
+    pub month: String,
+    pub active_days: i64,
+    pub focus_seconds: i64,
+    pub music_seconds: i64,
+    pub laptop_on_seconds: i64,
+    pub top_apps: Vec<AppTotal>,
+    pub top_tracks: Vec<TrackTotal>,
+    pub top_artists: Vec<ArtistTotal>,
+    pub notes: Vec<NoteRow>,
+}
+
+/// Memastikan enum alasan akhir lagu konsisten dengan string di database.
+pub fn reason_from_str(s: &str) -> MusicEndReason {
+    match s {
+        "completed" => MusicEndReason::Completed,
+        "skipped" => MusicEndReason::Skipped,
+        "restarted" => MusicEndReason::Restarted,
+        "player_closed" => MusicEndReason::PlayerClosed,
+        _ => MusicEndReason::Interrupted,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ActivityKind as K, MusicEndReason as R};
+
+    fn temp_db() -> (Db, std::path::PathBuf) {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let path = std::env::temp_dir().join(format!(
+            "hariku-test-{}-{uniq}-{n}.db",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        (Db::open(&path).unwrap(), path)
+    }
+
+    fn seg(app: &str, start: i64, end: i64, day: &str) -> FocusSegment {
+        FocusSegment {
+            app_id: app.to_string(),
+            window_title: Some("judul".to_string()),
+            started_at: start,
+            ended_at: end,
+            day: day.to_string(),
+        }
+    }
+
+    #[test]
+    fn laporan_harian_mengagregasi_aplikasi_dan_triples() {
+        let (db, path) = temp_db();
+        db.insert_focus_segment(&seg("code", 100, 3700, "2026-12-26")).unwrap();
+        db.insert_focus_segment(&seg("code", 4000, 4600, "2026-12-26")).unwrap();
+        db.insert_focus_segment(&seg("brave", 5000, 6800, "2026-12-26")).unwrap();
+        db.insert_activity_interval(&ActivityInterval {
+            kind: K::Active,
+            started_at: 100,
+            ended_at: 6800,
+            day: "2026-12-26".into(),
+        })
+        .unwrap();
+        db.insert_music_session(&MusicSession {
+            player: "brave".into(),
+            track_id: "t1".into(),
+            title: "Lagu A".into(),
+            artist: "Artis A".into(),
+            album: String::new(),
+            length_us: 200_000_000,
+            started_at: 200,
+            ended_at: 400,
+            played_seconds: 200,
+            end_reason: R::Completed,
+            is_replay: false,
+            day: "2026-12-26".into(),
+        })
+        .unwrap();
+
+        let day = db.day_summary("2026-12-26").unwrap();
+        assert_eq!(day.active_seconds, 3600 + 600 + 1800);
+        assert_eq!(day.top_apps[0].app_id, "code");
+        assert_eq!(day.top_apps[0].seconds, 4200);
+        assert_eq!(day.first_active_at, Some(100));
+        assert_eq!(day.top_tracks[0].played_seconds, 200);
+
+        let month = db.month_summary("2026-12").unwrap();
+        assert_eq!(month.active_days, 1);
+        assert_eq!(month.music_seconds, 200);
+        assert_eq!(month.top_artists[0].artist, "Artis A");
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn pause_dan_aplikasi_privat_tersimpan() {
+        let (db, path) = temp_db();
+        assert!(!db.is_paused());
+        db.set_paused(true).unwrap();
+        assert!(db.is_paused());
+        db.set_private_apps(&["keepassxc".into(), "brave".into()]).unwrap();
+        assert_eq!(db.private_apps(), vec!["keepassxc", "brave"]);
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn hapus_per_hari_dan_aplikasi() {
+        let (db, path) = temp_db();
+        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-26")).unwrap();
+        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-27")).unwrap();
+        let counts = db.delete_by_app("code").unwrap();
+        assert_eq!(counts.focus, 2);
+        db.insert_focus_segment(&seg("brave", 100, 200, "2026-12-26")).unwrap();
+        db.add_note("2026-12-26", Some("senang"), "hari ini", 100).unwrap();
+        let counts = db.delete_by_day("2026-12-26").unwrap();
+        assert_eq!(counts.focus, 1);
+        assert_eq!(counts.notes, 1);
+        assert!(db.day_summary("2026-12-26").unwrap().top_apps.is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+}

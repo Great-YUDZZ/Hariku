@@ -1,0 +1,28 @@
+[package]
+name = "hariku"
+version = "0.1.0"
+edition = "2021"
+description = "Pencatat aktivitas komputer lokal: aplikasi aktif, musik dari MPRIS, dan laporan bulanan. Berjalan sebagai daemon Rust ringan di Linux GNOME Wayland."
+license = "MIT"
+
+# Satu binary dengan banyak peran: daemon, CLI laporan, dan CLI kontrol.
+[[bin]]
+name = "hariku"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+zbus = "5"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+chrono = { version = "0.4", features = ["clock"] }
+toml = "0.8"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
