@@ -136,6 +136,16 @@ pub fn day_and_start(ts: i64) -> (String, i64) {
     (day, start)
 }
 
+/// Format jam lokal HH:MM dari timestamp untuk tampilan CLI.
+pub fn format_ts(ts: i64) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .map(|d| d.format("%H:%M").to_string())
+        .unwrap_or_else(|| "--:--".to_string())
+}
+
 /// Timestamp sekarang dalam detik.
 pub fn now_ts() -> i64 {
     chrono::Local::now().timestamp()

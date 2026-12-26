@@ -65,7 +65,7 @@ impl GnomeEvent {
 }
 
 /// Perintah kontrol dari CLI dan dashboard.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum ControlCommand {
     Ping,
@@ -88,7 +88,7 @@ pub enum ControlCommand {
 }
 
 /// Jawaban generik soket kontrol: satu baris JSON per perintah.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ControlResponse {
     pub ok: bool,
     pub message: String,

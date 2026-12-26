@@ -12,7 +12,7 @@
 /// layar terkunci, sistem tidur, perekaman dijeda, tengah malam, atau
 /// checkpoint berkala. Satu sesi panjang karena itu bisa tersimpan sebagai
 /// beberapa baris segmen; laporan memakai SUM atas semua segmen.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct FocusSegment {
     /// Identifier aplikasi (wm_class dari GNOME, misalnya "brave-browser").
     pub app_id: String,
