@@ -1,18 +1,11 @@
 //! Entry point CLI Hariku: daemon, laporan, dan perintah kontrol.
 //! Satu binary menjalankan semua peran supaya instalasi tetap ringkas.
 
-mod bus;
-mod config;
-mod daemon;
-mod db;
-mod models;
-mod protocol;
-mod tracker;
-
 use clap::{Parser, Subcommand};
-use config::{format_ts, Config};
-use db::{DaySummary, MonthSummary};
-use protocol::{ControlCommand, ControlResponse};
+use hariku::config::{self, format_ts, Config};
+use hariku::daemon;
+use hariku::db::{self, DaySummary, MonthSummary};
+use hariku::protocol::{ControlCommand, ControlResponse};
 
 #[derive(Parser)]
 #[command(name = "hariku", version, about = "Pencatat aktivitas komputer lokal (Linux GNOME Wayland)")]

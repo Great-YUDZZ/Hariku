@@ -1,0 +1,74 @@
+// Tipe data yang sama persis dengan struct laporan di crate hariku.
+export interface AppTotal {
+  app_id: string;
+  seconds: number;
+  segments: number;
+  example_title: string | null;
+}
+
+export interface TrackTotal {
+  title: string;
+  artist: string;
+  played_seconds: number;
+  plays: number;
+  skips: number;
+  completions: number;
+  replays: number;
+}
+
+export interface ArtistTotal {
+  artist: string;
+  played_seconds: number;
+  plays: number;
+}
+
+export interface NoteRow {
+  day: string;
+  mood: string | null;
+  body: string;
+  created_at: number;
+}
+
+export interface DaySummary {
+  day: string;
+  active_seconds: number;
+  laptop_on_seconds: number;
+  idle_seconds: number;
+  first_active_at: number | null;
+  last_active_at: number | null;
+  top_apps: AppTotal[];
+  top_tracks: TrackTotal[];
+  notes: NoteRow[];
+}
+
+export interface MonthSummary {
+  month: string;
+  active_days: number;
+  focus_seconds: number;
+  music_seconds: number;
+  laptop_on_seconds: number;
+  top_apps: AppTotal[];
+  top_tracks: TrackTotal[];
+  top_artists: ArtistTotal[];
+  notes: NoteRow[];
+}
+
+export interface NowPlaying {
+  player: string;
+  title: string;
+  artist: string;
+}
+
+export interface HarikuStatus {
+  paused: boolean;
+  private_apps: string[];
+  current_focus: [string, string | null] | null;
+  now_playing: NowPlaying | null;
+  known_players: string[];
+}
+
+export interface ControlResponse {
+  ok: boolean;
+  message: string;
+  data?: unknown;
+}

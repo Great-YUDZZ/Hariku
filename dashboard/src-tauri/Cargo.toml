@@ -1,0 +1,19 @@
+[package]
+name = "hariku-dashboard"
+version = "0.1.0"
+edition = "2021"
+description = "Dashboard bento Hariku (Tauri v2), membaca data dari library hariku yang sama dengan daemon."
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hariku = { path = "../.." }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
