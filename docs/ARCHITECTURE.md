@@ -41,7 +41,8 @@ Wayland secara desain tidak mengizinkan aplikasi pengguna biasa melacak window a
 
 `MusicTracker` menerima snapshot polling MPRIS: status putar, metadata, panjang lagu, dan posisi.
 
-- Tracker menyimpan satu lagu terbuka per player, sehingga Brave dan player lain yang terlihat di bus pada saat yang sama tidak saling memfinalisasi. Status now playing memprioritaskan player yang sedang Playing dan terbaru.
+- Tracker menyimpan satu lagu terbuka per player, sehingga Brave dan player lain yang terlihat di bus pada saat yang sama tidak saling memfinalisasi. Pencocokan lagu memakai judul dan artis sebagai identitas utama, karena trackid yang diberikan Brave bersifat generik dan sama untuk semua lagu dalam satu sesi player.
+- Tick daemon membuka interval aktivitas sejak daemon start walau ekstensi belum mengirim event. Akibatnya jam laptop menyala tetap tercatat dari start daemon, tetapi durasi fokus per aplikasi tetap membutuhkan ekstensi GNOME yang aktif. Status now playing memprioritaskan player yang sedang Playing dan terbaru.
 - Waktu dengar diakumulasikan dari delta posisi selama status `Playing`. Lonjakan maju karena seek hanya dihitung sebesar waktu dinding. Posisi yang tidak berubah antar-poll (kasus properti Position beberapa player) dihitung sebesar waktu dinding.
 - Berpindah ke lagu lain sebelum lagu mencapai akhir berarti `skipped`.
 - Lagu yang mencapai kurang dari 3 detik dari akhir lalu berganti berarti `completed`, termasuk autoplay lagu berikutnya.

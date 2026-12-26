@@ -267,6 +267,9 @@ impl FocusTracker {
     /// Penanganan pergantian hari: segmen yang terbuka sebelum tengah
     /// malam ditutup tepat di batas hari dan dibuka lagi untuk hari baru.
     pub fn tick(&mut self, at: i64, day: &str, day_start: i64, out: &mut TrackerOutput) {
+        // Tanpa event ekstensi sekalipun, daemon tetap membuka interval
+        // aktivitas sejak start sehingga jam laptop menyala tercatat.
+        self.refresh_activity(at, day, out);
         if let Some(cur) = &self.current {
             if cur.day != day {
                 let app = cur.app_id.clone();
@@ -726,6 +729,18 @@ mod tests {
         t.interrupt(220, &mut out);
         assert_eq!(out.music.len(), 1);
         assert_eq!(out.music[0].played_seconds, 20);
+    }
+
+    #[test]
+    fn tick_tanpa_event_membuka_interval_aktif() {
+        let mut t = FocusTracker::new();
+        let mut out = TrackerOutput::default();
+        t.tick(100, DAY, 0, &mut out);
+        t.finish(400, &mut out);
+        assert!(out.focus.is_empty());
+        assert_eq!(out.activity.len(), 1);
+        assert_eq!(out.activity[0].kind, ActivityKind::Active);
+        assert_eq!(out.activity[0].seconds(), 300);
     }
 
     #[test]

@@ -137,16 +137,18 @@ impl TrackIdentity {
         }
     }
 
-    /// Dua snapshot dianggap lagu yang sama bila player sama dan
-    /// (trackid sama-sama ada dan sama) atau (judul dan artis sama).
+    /// Dua snapshot dianggap lagu yang sama bila player dan judulnya sama.
+    /// Judul didahulukan karena trackid Brave bersifat generik per sesi.
     pub fn same_track(&self, other: &TrackIdentity) -> bool {
         if self.player != other.player {
             return false;
         }
-        if !self.track_id.is_empty() && !other.track_id.is_empty() {
-            return self.track_id == other.track_id;
+        if !self.title.is_empty() && !other.title.is_empty() {
+            let artist_ok =
+                self.artist == other.artist || self.artist.is_empty() || other.artist.is_empty();
+            return self.title == other.title && artist_ok;
         }
-        self.title == other.title && self.artist == other.artist
+        !self.track_id.is_empty() && self.track_id == other.track_id
     }
 }
 
@@ -182,5 +184,19 @@ impl PlayerSnapshot {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn identitas_lagu_mengutamakan_judul_dibanding_trackid_generik() {
+        let a = TrackIdentity::new("brave.instance1", "/track/generik", "Lagu A", "Artis 1");
+        let b = TrackIdentity::new("brave.instance1", "/track/generik", "Lagu B", "Artis 2");
+        let c = TrackIdentity::new("brave.instance1", "/track/lain", "Lagu A", "Artis 1");
+        assert!(!a.same_track(&b));
+        assert!(a.same_track(&c));
     }
 }
