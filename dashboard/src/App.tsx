@@ -161,6 +161,7 @@ export default function App() {
 
   const maxAppSeconds = day?.top_apps[0]?.seconds ?? 0;
   const maxTrackSeconds = day?.top_tracks[0]?.played_seconds ?? 0;
+  const maxOpenedSeconds = day?.opened_apps[0]?.seconds ?? 0;
   const paused = status?.paused ?? false;
   const navItems = [
     ['Hari Ini', 'hari-ini'],
@@ -314,7 +315,24 @@ export default function App() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-black/55">Belum ada aplikasi tercatat pada hari ini. Fokus window pertama akan muncul di sini.</p>
+            <p className="text-sm text-black/55">Belum ada fokus aplikasi tercatat. Durasi fokus muncul setelah ekstensi GNOME aktif.</p>
+          )}
+          <h3 className="mt-1 text-xs font-semibold tracking-wide text-black/55 uppercase">Semua aplikasi yang terbuka</h3>
+          {day && day.opened_apps.length > 0 ? (
+            <ul className="flex flex-col gap-3">
+              {day.opened_apps.slice(0, 6).map((app) => (
+                <BarRow
+                  key={app.app_id}
+                  label={app.app_id}
+                  sub={`terbuka ${app.sessions}x, termasuk aplikasi di latar belakang`}
+                  seconds={app.seconds}
+                  max={maxOpenedSeconds}
+                  barClass="bg-[#0EA5E9]"
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-black/55">Belum ada aplikasi terbuka yang tercatat pada hari ini.</p>
           )}
         </Tile>
 

@@ -1,14 +1,16 @@
 //! Lapisan SQLite Hariku.
 //!
 
-use crate::models::{ActivityInterval, FocusSegment, MusicEndReason, MusicSession};
+use crate::models::{
+    ActivityInterval, AppProcessSession, FocusSegment, MusicEndReason, MusicSession,
+};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 use std::path::Path;
 
 /// Versi skema saat ini. Migrasi dilakukan bertahap berdasarkan
 /// PRAGMA user_version, bukan dengan menghapus data pengguna.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// Lapisan database tipis di atas satu koneksi SQLite.
 pub struct Db {
@@ -41,8 +43,9 @@ impl Db {
         if version >= SCHEMA_VERSION {
             return Ok(());
         }
-        self.conn.execute_batch(
-            "
+        if version < 1 {
+            self.conn.execute_batch(
+                "
             CREATE TABLE IF NOT EXISTS focus_sessions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 app_id TEXT NOT NULL,
@@ -95,7 +98,24 @@ impl Db {
                 value TEXT NOT NULL
             );
             ",
-        )?;
+            )?;
+        }
+        if version < 2 {
+            // v2 menambah pencatat aplikasi terbuka berdasarkan proses.
+            self.conn.execute_batch(
+                "
+                CREATE TABLE IF NOT EXISTS app_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    app_id TEXT NOT NULL,
+                    started_at INTEGER NOT NULL,
+                    ended_at INTEGER NOT NULL,
+                    day TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_app_sessions_day ON app_sessions(day);
+                CREATE INDEX IF NOT EXISTS idx_app_sessions_app ON app_sessions(app_id);
+                ",
+            )?;
+        }
         self.conn
             .pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -117,6 +137,17 @@ impl Db {
                 seg.ended_at,
                 seg.day
             ],
+        )
+    }
+
+    pub fn insert_process_session(&self, s: &AppProcessSession) -> Result<usize, rusqlite::Error> {
+        if s.seconds() <= 0 {
+            return Ok(0);
+        }
+        self.conn.execute(
+            "INSERT INTO app_sessions (app_id, started_at, ended_at, day)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![s.app_id, s.started_at, s.ended_at, s.day],
         )
     }
 
@@ -278,6 +309,9 @@ impl Db {
             notes: self
                 .conn
                 .execute("DELETE FROM notes WHERE day = ?1", params![day])?,
+            processes: self
+                .conn
+                .execute("DELETE FROM app_sessions WHERE day = ?1", params![day])?,
         })
     }
 
@@ -295,6 +329,10 @@ impl Db {
             )?,
             activity: 0,
             notes: 0,
+            processes: self.conn.execute(
+                "DELETE FROM app_sessions WHERE app_id = ?1",
+                params![app_id],
+            )?,
         })
     }
 
@@ -389,6 +427,28 @@ impl Db {
         collected
     }
 
+    fn opened_apps(&self, day_filter: &str, value: &str) -> Vec<OpenedAppTotal> {
+        let sql = format!(
+            "SELECT app_id, SUM(ended_at - started_at) AS secs, COUNT(*) AS sessions
+             FROM app_sessions WHERE {day_filter}
+             GROUP BY app_id ORDER BY secs DESC, app_id ASC LIMIT 20"
+        );
+        let collected: Vec<OpenedAppTotal> = match self.conn.prepare(&sql) {
+            Ok(mut stmt) => match stmt.query_map(params![value], |row| {
+                Ok(OpenedAppTotal {
+                    app_id: row.get(0)?,
+                    seconds: row.get(1)?,
+                    sessions: row.get(2)?,
+                })
+            }) {
+                Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
+                Err(_) => Vec::new(),
+            },
+            Err(_) => Vec::new(),
+        };
+        collected
+    }
+
     /// Ringkasan satu hari untuk tile dashboard dan CLI `today`.
     pub fn day_summary(&self, day: &str) -> Result<DaySummary, rusqlite::Error> {
         let focus_sql =
@@ -417,6 +477,7 @@ impl Db {
             last_active_at: last_active,
             top_apps: self.top_apps("day = ?1", day),
             top_tracks: self.top_tracks("day = ?1", day),
+            opened_apps: self.opened_apps("day = ?1", day),
             notes: self.notes_for_day(day)?,
         })
     }
@@ -426,7 +487,10 @@ impl Db {
     pub fn month_summary(&self, month: &str) -> Result<MonthSummary, rusqlite::Error> {
         let active_days: i64 = {
             let mut stmt = self.conn.prepare(
-                "SELECT COUNT(DISTINCT day) FROM focus_sessions WHERE substr(day,1,7) = ?1",
+                "SELECT COUNT(DISTINCT day) FROM (
+                    SELECT day FROM focus_sessions WHERE substr(day,1,7) = ?1
+                    UNION SELECT day FROM app_sessions WHERE substr(day,1,7) = ?1
+                )",
             )?;
             stmt.query_row(params![month], |row| row.get(0))?
         };
@@ -462,6 +526,7 @@ impl Db {
             ),
             top_apps: self.top_apps("substr(day,1,7) = ?1", month),
             top_tracks: self.top_tracks("substr(day,1,7) = ?1", month),
+            opened_apps: self.opened_apps("substr(day,1,7) = ?1", month),
             top_artists,
             notes: self.notes_for_month(month)?,
         })
@@ -532,6 +597,14 @@ pub struct DeleteCounts {
     pub music: usize,
     pub activity: usize,
     pub notes: usize,
+    pub processes: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OpenedAppTotal {
+    pub app_id: String,
+    pub seconds: i64,
+    pub sessions: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -544,6 +617,7 @@ pub struct DaySummary {
     pub last_active_at: Option<i64>,
     pub top_apps: Vec<AppTotal>,
     pub top_tracks: Vec<TrackTotal>,
+    pub opened_apps: Vec<OpenedAppTotal>,
     pub notes: Vec<NoteRow>,
 }
 
@@ -556,6 +630,7 @@ pub struct MonthSummary {
     pub laptop_on_seconds: i64,
     pub top_apps: Vec<AppTotal>,
     pub top_tracks: Vec<TrackTotal>,
+    pub opened_apps: Vec<OpenedAppTotal>,
     pub top_artists: Vec<ArtistTotal>,
     pub notes: Vec<NoteRow>,
 }
@@ -574,7 +649,7 @@ pub fn reason_from_str(s: &str) -> MusicEndReason {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{ActivityKind as K, MusicEndReason as R};
+    use crate::models::{ActivityKind as K, AppProcessSession, MusicEndReason as R};
 
     fn temp_db() -> (Db, std::path::PathBuf) {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -631,8 +706,17 @@ mod tests {
             day: "2026-12-26".into(),
         })
         .unwrap();
+        db.insert_process_session(&AppProcessSession {
+            app_id: "brave-browser".into(),
+            started_at: 100,
+            ended_at: 3700,
+            day: "2026-12-26".into(),
+        })
+        .unwrap();
 
         let day = db.day_summary("2026-12-26").unwrap();
+        assert_eq!(day.opened_apps[0].app_id, "brave-browser");
+        assert_eq!(day.opened_apps[0].seconds, 3600);
         assert_eq!(day.active_seconds, 3600 + 600 + 1800);
         assert_eq!(day.top_apps[0].app_id, "code");
         assert_eq!(day.top_apps[0].seconds, 4200);

@@ -127,6 +127,17 @@ fn print_day(day: &DaySummary) {
             );
         }
     }
+    if !day.opened_apps.is_empty() {
+        println!("\nAplikasi yang dibuka hari ini:");
+        for app in &day.opened_apps {
+            println!(
+                "  {:<28} {:>12}  terbuka {}x",
+                app.app_id,
+                format_duration(app.seconds),
+                app.sessions
+            );
+        }
+    }
     if !day.top_tracks.is_empty() {
         println!("\nMusik teratas hari ini:");
         for t in &day.top_tracks {
@@ -175,6 +186,17 @@ fn print_month(month: &MonthSummary) {
                 app.app_id,
                 format_duration(app.seconds),
                 ctx
+            );
+        }
+    }
+    if !month.opened_apps.is_empty() {
+        println!("\nAplikasi yang dibuka bulan ini:");
+        for app in &month.opened_apps {
+            println!(
+                "  {:<28} {:>12}  terbuka {}x",
+                app.app_id,
+                format_duration(app.seconds),
+                app.sessions
             );
         }
     }

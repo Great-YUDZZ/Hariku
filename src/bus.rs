@@ -2,7 +2,7 @@
 //! Raw call dipakai supaya tidak tergantung macro proxy zbus.
 
 use crate::models::PlayerSnapshot;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use zbus::zvariant::{OwnedValue, Value};
 use zbus::Connection;
 
@@ -146,6 +146,243 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
     snapshots
 }
 
+/// Peta nama binary ke app_id dari berkas desktop, dibangun sekali.
+fn desktop_app_map() -> &'static HashMap<String, String> {
+    static MAP: std::sync::OnceLock<HashMap<String, String>> = std::sync::OnceLock::new();
+    MAP.get_or_init(|| {
+        let mut map: HashMap<String, String> = HashMap::new();
+        let mut dirs = vec![std::path::PathBuf::from("/usr/share/applications")];
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            if !xdg.is_empty() {
+                dirs.push(std::path::PathBuf::from(xdg).join("applications"));
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(std::path::PathBuf::from(home).join(".local/share/applications"));
+        }
+        for dir in dirs {
+            let Ok(read_dir) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut paths: Vec<std::path::PathBuf> = read_dir
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "desktop"))
+                .collect();
+            paths.sort();
+            for path in paths {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let mut exec: Option<String> = None;
+                let mut wm_class: Option<String> = None;
+                let mut no_display = false;
+                let mut in_entry = false;
+                for line in text.lines() {
+                    let line = line.trim();
+                    if line.starts_with('[') {
+                        in_entry = line == "[Desktop Entry]";
+                        continue;
+                    }
+                    if !in_entry {
+                        continue;
+                    }
+                    if let Some(v) = line.strip_prefix("Exec=") {
+                        exec = Some(v.to_string());
+                    } else if line == "NoDisplay=true" {
+                        no_display = true;
+                    } else if let Some(v) = line.strip_prefix("StartupWMClass=") {
+                        wm_class = Some(v.trim().to_string());
+                    }
+                }
+                if no_display {
+                    continue;
+                }
+                let Some(exec) = exec else { continue };
+                if exec_binary_name(&exec).is_none() {
+                    continue;
+                }
+                let stem = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let app_id = wm_class.filter(|s| !s.is_empty()).unwrap_or(stem);
+                for alias in exec_aliases(&exec) {
+                    // Alias binary yang sama dipakai banyak entri, misalnya
+                    // Brave dan PWA nya. Yang pertama menang agar stabil.
+                    map.entry(alias).or_insert_with(|| app_id.clone());
+                }
+                map.entry(app_id.clone()).or_insert(app_id);
+            }
+        }
+        map
+    })
+}
+
+fn exec_binary_name(exec: &str) -> Option<String> {
+    let mut tokens = exec.split_whitespace();
+    let mut token = tokens.next()?.trim_matches('"');
+    if token == "env" {
+        token = tokens.find(|t| !t.contains('='))?.trim_matches('"');
+    }
+    let base = token.rsplit('/').next().unwrap_or(token);
+    if base.is_empty() {
+        None
+    } else {
+        Some(base.to_string())
+    }
+}
+
+/// Alias nama binary dari Exec: token asli, target symlink, dan binary di script wrapper.
+fn exec_aliases(exec: &str) -> Vec<String> {
+    let mut aliases: Vec<String> = Vec::new();
+    let mut token = exec
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_matches('"');
+    if token == "env" {
+        if let Some(next) = exec.split_whitespace().find(|t| !t.contains('=')) {
+            token = next.trim_matches('"');
+        }
+    }
+    let mut push = |name: &str, aliases: &mut Vec<String>| {
+        if !name.is_empty() && !aliases.iter().any(|a| a == name) {
+            aliases.push(name.to_string());
+        }
+    };
+    if let Some(base) = exec_binary_name(token) {
+        push(&base, &mut aliases);
+    }
+    let resolved: Option<std::path::PathBuf> = if token.contains('/') {
+        Some(std::path::PathBuf::from(token))
+    } else {
+        std::env::var_os("PATH").and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join(token))
+                .find(|p| p.exists())
+        })
+    };
+    if let Some(path) = resolved {
+        let canonical = std::fs::canonicalize(&path).unwrap_or(path.clone());
+        if let Some(name) = canonical
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+        {
+            push(&name, &mut aliases);
+        }
+        if let Ok(text) = std::fs::read_to_string(&canonical) {
+            let head: String = text.chars().take(65536).collect();
+            for alias in script_executable_aliases(&head) {
+                push(&alias, &mut aliases);
+            }
+        }
+        if let Some(dir) = canonical.parent() {
+            let canonical_name = canonical
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.filter_map(|e| e.ok()) {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if canonical_name.starts_with(&format!("{name}-")) {
+                        push(&name, &mut aliases);
+                    }
+                }
+            }
+        }
+    }
+    aliases
+}
+
+/// Nama binary dari token bertanda path di dalam teks script wrapper.
+fn script_executable_aliases(text: &str) -> Vec<String> {
+    let mut aliases: Vec<String> = Vec::new();
+    for raw in text.split_whitespace() {
+        let token = raw.trim_matches(|c| matches!(c, '"' | '\'' | ';' | '|' | '&' | ')'));
+        if !token.contains('/') {
+            continue;
+        }
+        let starts_ok = token.starts_with('/')
+            || token.starts_with('$')
+            || token.starts_with('.')
+            || token.starts_with('~');
+        if !starts_ok {
+            continue;
+        }
+        let base = token.rsplit('/').next().unwrap_or("");
+        let clean: String = base
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+            .collect();
+        if clean.len() >= 2 && !aliases.contains(&clean) {
+            aliases.push(clean);
+        }
+    }
+    aliases
+}
+
+/// Komponen sesi yang sengaja tidak dihitung sebagai aplikasi terbuka pengguna.
+fn is_session_component(app_id: &str) -> bool {
+    app_id == "org.gnome.Shell"
+        || app_id.starts_with("xdg-desktop-portal")
+        || app_id.starts_with("org.freedesktop.Xwayland")
+        || app_id.starts_with("org.freedesktop.IBus.Panel")
+        || app_id == "org.gnome.Evolution-alarm-notify"
+        || app_id.starts_with("org.gnome.RemoteDesktop.")
+}
+
+/// Mengambil set app_id yang prosesnya sedang terlihat di /proc.
+pub fn poll_open_apps() -> HashSet<String> {
+    let map = desktop_app_map();
+    let self_pid = std::process::id();
+    let mut apps = HashSet::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return apps;
+    };
+    for entry in entries.filter_map(|e| e.ok()) {
+        let name = entry.file_name();
+        let Ok(pid) = name.to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        if pid == self_pid {
+            continue;
+        }
+        let Ok(cmdline) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+            continue;
+        };
+        if cmdline.is_empty() {
+            continue;
+        }
+        let first = cmdline.split(|b| *b == 0).next().unwrap_or(&[]);
+        let binary = String::from_utf8_lossy(first);
+        let base = binary.rsplit('/').next().unwrap_or("");
+        if base.is_empty() || base == "hariku" {
+            continue;
+        }
+        if let Some(app_id) = map.get(base) {
+            if is_session_component(app_id) {
+                continue;
+            }
+            // Mode service aplikasi tidak dihitung sebagai aplikasi terbuka.
+            if String::from_utf8_lossy(&cmdline).contains("--gapplication-service") {
+                continue;
+            }
+            apps.insert(app_id.clone());
+        }
+    }
+    if std::env::var_os("HARIKU_DEBUG_PROCESSES").is_some() {
+        let brave_entries: Vec<(&String, &String)> = map
+            .iter()
+            .filter(|(k, v)| k.contains("brave") || v.contains("brave"))
+            .collect();
+        let mut sorted: Vec<&String> = apps.iter().collect();
+        sorted.sort();
+        eprintln!("[hariku-debug] brave map={brave_entries:?} apps={sorted:?}");
+    }
+    apps
+}
+
 /// Mencari path sesi login1 milik proses ini untuk sinyal Lock/Unlock.
 async fn session_path(
     conn: &Connection,
@@ -211,4 +448,23 @@ pub async fn watch_login1(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alias_script_wrapper_menemukan_binary_utama() {
+        let script = "#!/bin/bash\n\"$HERE/brave\" \"$@\" || true\n";
+        let aliases = script_executable_aliases(script);
+        assert!(aliases.contains(&"brave".to_string()));
+    }
+
+    #[test]
+    fn komponen_sesi_terfilter() {
+        assert!(is_session_component("org.gnome.Shell"));
+        assert!(is_session_component("xdg-desktop-portal-gtk"));
+        assert!(!is_session_component("brave-browser"));
+    }
 }

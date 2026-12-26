@@ -2,6 +2,7 @@
 //!
 
 use crate::models::*;
+use std::collections::{HashMap, HashSet};
 
 /// Hasil sekali pemrosesan event: baris-baris yang siap disimpan.
 #[derive(Debug, Default)]
@@ -9,6 +10,7 @@ pub struct TrackerOutput {
     pub focus: Vec<FocusSegment>,
     pub activity: Vec<ActivityInterval>,
     pub music: Vec<MusicSession>,
+    pub processes: Vec<AppProcessSession>,
 }
 
 /// Keadaan global sistem yang memengaruhi pencatatan.
@@ -335,6 +337,90 @@ impl FocusTracker {
     pub fn finish(&mut self, at: i64, out: &mut TrackerOutput) {
         self.close_focus(at, out);
         self.close_activity(at, out);
+    }
+}
+
+/// Pencatat aplikasi terbuka per aplikasi dari snapshot set app_id.
+/// Satu entri per aplikasi supaya proses helper tidak menggandakan durasi.
+#[derive(Debug, Default)]
+pub struct ProcessTracker {
+    open: HashMap<String, (i64, String)>,
+}
+
+impl ProcessTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn close_app(&mut self, app_id: &str, at: i64, out: &mut TrackerOutput) {
+        if let Some((started_at, day)) = self.open.remove(app_id) {
+            if at > started_at {
+                out.processes.push(AppProcessSession {
+                    app_id: app_id.to_string(),
+                    started_at,
+                    ended_at: at,
+                    day,
+                });
+            }
+        }
+    }
+
+    /// Menyelaraskan aplikasi terbuka dengan snapshot app_id terkini.
+    pub fn observe(
+        &mut self,
+        apps: &HashSet<String>,
+        at: i64,
+        day: &str,
+        day_start: i64,
+        out: &mut TrackerOutput,
+    ) {
+        let rollovers: Vec<String> = self
+            .open
+            .iter()
+            .filter(|(_, (_, open_day))| open_day != day)
+            .map(|(app, _)| app.clone())
+            .collect();
+        for app in rollovers {
+            self.close_app(&app, day_start, out);
+            if apps.contains(&app) {
+                self.open.insert(app.clone(), (day_start, day.to_string()));
+            }
+        }
+        let gone: Vec<String> = self
+            .open
+            .keys()
+            .filter(|app| !apps.contains(*app))
+            .cloned()
+            .collect();
+        for app in gone {
+            self.close_app(&app, at, out);
+        }
+        for app in apps {
+            self.open
+                .entry(app.clone())
+                .or_insert_with(|| (at, day.to_string()));
+        }
+    }
+
+    /// Menutup lalu membuka lagi semua sesi, untuk checkpoint berkala.
+    pub fn checkpoint(&mut self, at: i64, day: &str, out: &mut TrackerOutput) {
+        let apps: Vec<String> = self.open.keys().cloned().collect();
+        for app in apps {
+            self.close_app(&app, at, out);
+            self.open.insert(app.clone(), (at, day.to_string()));
+        }
+    }
+
+    /// Menutup semua sesi terbuka, untuk pause dan shutdown.
+    pub fn finish(&mut self, at: i64, out: &mut TrackerOutput) {
+        let apps: Vec<String> = self.open.keys().cloned().collect();
+        for app in apps {
+            self.close_app(&app, at, out);
+        }
+    }
+
+    pub fn is_open(&self, app_id: &str) -> bool {
+        self.open.contains_key(app_id)
     }
 }
 
@@ -766,5 +852,33 @@ mod tests {
             .music
             .iter()
             .any(|m| m.title == "X" && m.played_seconds >= 10));
+    }
+
+    #[test]
+    fn proses_terbuka_tercatat_dan_tertutup_saat_hilang() {
+        let mut t = ProcessTracker::new();
+        let mut out = TrackerOutput::default();
+        let mut apps: HashSet<String> = HashSet::new();
+        apps.insert("brave-browser".to_string());
+        apps.insert("code".to_string());
+        t.observe(&apps, 100, DAY, 0, &mut out);
+        apps.remove("code");
+        t.observe(&apps, 250, DAY, 0, &mut out);
+        t.checkpoint(400, DAY, &mut out);
+        t.finish(500, &mut out);
+        let code_secs: i64 = out
+            .processes
+            .iter()
+            .filter(|p| p.app_id == "code")
+            .map(|p| p.seconds())
+            .sum();
+        let brave_secs: i64 = out
+            .processes
+            .iter()
+            .filter(|p| p.app_id == "brave-browser")
+            .map(|p| p.seconds())
+            .sum();
+        assert_eq!(code_secs, 150);
+        assert_eq!(brave_secs, 400);
     }
 }

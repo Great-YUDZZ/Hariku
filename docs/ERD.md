@@ -1,6 +1,6 @@
 # ERD dan Skema Database Hariku
 
-Database Hariku adalah satu berkas SQLite lokal, secara default di `~/.local/share/hariku/hariku.db`. Versi skema dikelola dengan `PRAGMA user_version` dan saat ini versi 1. Pembuatan tabel terjadi otomatis saat database pertama dibuka oleh daemon, CLI, atau dashboard.
+Database Hariku adalah satu berkas SQLite lokal, secara default di `~/.local/share/hariku/hariku.db`. Versi skema dikelola dengan `PRAGMA user_version` dan saat ini versi 2. Versi 1 membuat lima tabel awal, versi 2 menambah tabel `app_sessions` untuk pencatatan aplikasi terbuka berdasarkan proses. Pembuatan tabel terjadi otomatis saat database pertama dibuka oleh daemon, CLI, atau dashboard.
 
 ## Diagram relasi
 
@@ -34,6 +34,13 @@ erDiagram
     activity_intervals {
         INTEGER id PK "baris interval keadaan sistem"
         TEXT kind "active/idle/locked/asleep"
+        INTEGER started_at "unix detik"
+        INTEGER ended_at "unix detik"
+        TEXT day "YYYY-MM-DD lokal"
+    }
+    app_sessions {
+        INTEGER id PK "baris aplikasi terbuka per proses"
+        TEXT app_id "app id dari berkas desktop"
         INTEGER started_at "unix detik"
         INTEGER ended_at "unix detik"
         TEXT day "YYYY-MM-DD lokal"
@@ -76,6 +83,15 @@ Satu baris adalah satu kali pemutaran sebuah lagu dari sebuah player hingga bera
 - `is_replay`: 1 bila sesi ini adalah pemutaran ulang lagu yang sama setelah sesi sebelumnya untuk lagu yang sama berakhir `completed` atau `restarted`.
 - Indeks: `day`, lalu gabungan `title` dan `artist`.
 
+### `app_sessions` (sejak skema versi 2)
+
+Satu baris adalah satu rentang sebuah aplikasi sedang terbuka sebagai proses, termasuk aplikasi yang berada di latar belakang dan tidak sedang difokuskan.
+
+- `app_id`: identitas aplikasi dari berkas desktop, mengutamakan `StartupWMClass` bila tersedia lalu nama berkas desktop. Contohnya `brave-browser` dan `code`. Bila banyak entri desktop memakai binary yang sama, seperti Brave dan PWA nya, pemetaan memakai entri pertama agar nama aplikasi stabil. Ini sumber data daftar "Aplikasi yang dibuka" pada CLI dan dashboard.
+- Durasi terbuka adalah gabungan rentang per app_id, bukan jumlah umur semua proses helpernya. Tracker menyimpan satu rentang terbuka per aplikasi dari saat proses pertamanya terlihat sampai proses terakhirnya hilang.
+- Rentang dihitung dari pertama kali terlihat oleh polling `/proc`, bukan dari waktu luncur proses yang sebenarnya sebelum daemon jalan.
+- Indeks: `day`, lalu `app_id`.
+
 ### `activity_intervals`
 
 Satu baris adalah satu rentang keadaan sistem yang berkesinambungan.
@@ -108,6 +124,6 @@ Tabel kunci nilai untuk pengaturan yang harus bertahan saat daemon restart.
 
 ## Penghapusan data
 
-- `delete_by_day` menghapus baris pada `focus_sessions`, `music_sessions`, `activity_intervals`, dan `notes` untuk satu nilai `day`.
-- `delete_by_app` menghapus `focus_sessions` berdasarkan `app_id` yang sama persis dan `music_sessions` berdasarkan `player` yang sama persis. Interval sistem dan jurnal tidak disentuh oleh penghapusan per aplikasi.
+- `delete_by_day` menghapus baris pada `focus_sessions`, `music_sessions`, `activity_intervals`, `app_sessions`, dan `notes` untuk satu nilai `day`.
+- `delete_by_app` menghapus `focus_sessions` dan `app_sessions` berdasarkan `app_id` yang sama persis, serta `music_sessions` berdasarkan `player` yang sama persis. Interval sistem dan jurnal tidak disentuh oleh penghapusan per aplikasi.
 - Penghapusan lewat soket kontrol juga membuang segmen yang sedang terbuka pada cakupan penghapusan agar bagian yang baru saja dihapus tidak muncul lagi dari segmen yang belum disimpan. Bagian sesudah penghapusan tetap tercatat normal.

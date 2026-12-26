@@ -6,6 +6,12 @@ export interface AppTotal {
   example_title: string | null;
 }
 
+export interface OpenedAppTotal {
+  app_id: string;
+  seconds: number;
+  sessions: number;
+}
+
 export interface TrackTotal {
   title: string;
   artist: string;
@@ -38,6 +44,7 @@ export interface DaySummary {
   last_active_at: number | null;
   top_apps: AppTotal[];
   top_tracks: TrackTotal[];
+  opened_apps: OpenedAppTotal[];
   notes: NoteRow[];
 }
 
@@ -49,6 +56,7 @@ export interface MonthSummary {
   laptop_on_seconds: number;
   top_apps: AppTotal[];
   top_tracks: TrackTotal[];
+  opened_apps: OpenedAppTotal[];
   top_artists: ArtistTotal[];
   notes: NoteRow[];
 }

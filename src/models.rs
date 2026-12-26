@@ -26,6 +26,22 @@ impl FocusSegment {
     }
 }
 
+/// Satu rentang sebuah aplikasi sedang terbuka sebagai proses.
+/// Berbeda dari segmen fokus, rentang ini mencakup aplikasi di latar belakang.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppProcessSession {
+    pub app_id: String,
+    pub started_at: i64,
+    pub ended_at: i64,
+    pub day: String,
+}
+
+impl AppProcessSession {
+    pub fn seconds(&self) -> i64 {
+        (self.ended_at - self.started_at).max(0)
+    }
+}
+
 /// Jenis interval aktivitas sistem untuk menghitung jam laptop menyala,
 /// jam idle, dan rentang aktifitas harian.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

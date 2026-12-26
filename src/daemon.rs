@@ -1,12 +1,12 @@
 //! Daemon utama: soket event, soket kontrol, polling bus, agregator.
 //! Satu loop pemilik tracker dan database agar tidak ada race condition.
 
-use crate::bus::{poll_players, watch_login1, SystemEvent};
+use crate::bus::{poll_open_apps, poll_players, watch_login1, SystemEvent};
 use crate::config::{day_and_start, now_ts, Config};
 use crate::db::Db;
 use crate::models::PlayerSnapshot;
 use crate::protocol::{ControlCommand, ControlResponse, GnomeEvent};
-use crate::tracker::{FocusTracker, MusicTracker, TrackerOutput};
+use crate::tracker::{FocusTracker, MusicTracker, ProcessTracker, TrackerOutput};
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -21,6 +21,7 @@ enum DaemonEvent {
     Gnome(GnomeEvent),
     System(SystemEvent),
     Snapshots(Vec<PlayerSnapshot>),
+    Processes(HashSet<String>),
     Tick,
     Control {
         command: ControlCommand,
@@ -47,6 +48,11 @@ fn persist(db: &SharedDb, out: &TrackerOutput) {
     for s in &out.music {
         if let Err(e) = guard.insert_music_session(s) {
             log(format!("gagal simpan sesi musik: {e}"));
+        }
+    }
+    for s in &out.processes {
+        if let Err(e) = guard.insert_process_session(s) {
+            log(format!("gagal simpan sesi proses: {e}"));
         }
     }
 }
@@ -174,6 +180,7 @@ async fn control_socket_server(path: PathBuf, tx: mpsc::Sender<DaemonEvent>) {
 struct AggregatorState {
     focus: FocusTracker,
     music: MusicTracker,
+    processes: ProcessTracker,
     known_players: HashSet<String>,
     last_checkpoint_ts: i64,
 }
@@ -235,12 +242,22 @@ impl AggregatorState {
         }
     }
 
+    fn apply_processes(&mut self, db: &SharedDb, apps: &HashSet<String>, out: &mut TrackerOutput) {
+        if db.lock().unwrap().is_paused() {
+            return;
+        }
+        let at = now_ts();
+        let (day, day_start) = day_and_start(at);
+        self.processes.observe(apps, at, &day, day_start, out);
+    }
+
     fn apply_tick(&mut self, cfg: &Config, out: &mut TrackerOutput) {
         let at = now_ts();
         let (day, day_start) = day_and_start(at);
         self.focus.tick(at, &day, day_start, out);
         if at - self.last_checkpoint_ts >= cfg.checkpoint_seconds as i64 {
             self.focus.checkpoint(at, &day, out);
+            self.processes.checkpoint(at, &day, out);
             self.last_checkpoint_ts = at;
         }
     }
@@ -268,6 +285,7 @@ impl AggregatorState {
                 db.lock().unwrap().set_paused(true).ok();
                 self.focus.set_paused(true, at, &day, &mut out);
                 self.music.interrupt(at, &mut out);
+                self.processes.finish(at, &mut out);
                 ControlResponse::ok("perekaman dijeda")
             }
             ControlCommand::Resume => {
@@ -356,6 +374,7 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
     let mut state = AggregatorState {
         focus: FocusTracker::new(),
         music: MusicTracker::new(),
+        processes: ProcessTracker::new(),
         known_players: HashSet::new(),
         last_checkpoint_ts: now_ts(),
     };
@@ -413,6 +432,18 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
         }
     });
 
+    let process_tx = tx.clone();
+    tokio::spawn(async move {
+        let mut timer = interval(Duration::from_secs(5));
+        loop {
+            timer.tick().await;
+            let apps = poll_open_apps();
+            if process_tx.send(DaemonEvent::Processes(apps)).await.is_err() {
+                break;
+            }
+        }
+    });
+
     let tick_tx = tx.clone();
     tokio::spawn(async move {
         let mut timer = interval(Duration::from_secs(5));
@@ -441,6 +472,7 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
                     DaemonEvent::Gnome(e) => state.apply_gnome(&db, e, &mut out),
                     DaemonEvent::System(e) => state.apply_system(e, &mut out),
                     DaemonEvent::Snapshots(s) => state.apply_snapshots(&db, s, &mut out),
+                    DaemonEvent::Processes(apps) => state.apply_processes(&db, &apps, &mut out),
                     DaemonEvent::Tick => state.apply_tick(&cfg, &mut out),
                     DaemonEvent::Control { command, reply } => {
                         let response = state.handle_control(&db, command);
@@ -456,6 +488,7 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
     let mut out = TrackerOutput::default();
     state.focus.finish(now_ts(), &mut out);
     state.music.interrupt(now_ts(), &mut out);
+    state.processes.finish(now_ts(), &mut out);
     persist(&db, &out);
     log("daemon berhenti dengan rapi");
     Ok(())

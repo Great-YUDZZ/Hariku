@@ -20,11 +20,12 @@ Wayland secara desain tidak mengizinkan aplikasi pengguna biasa melacak window a
 
 1. Ekstensi GNOME mengirim event fokus, judul, idle, dan lock ke soket event di `$XDG_RUNTIME_DIR/hariku/events.sock`.
 2. Daemon melakukan polling MPRIS tiap 2 detik ke semua nama bus `org.mpris.MediaPlayer2.*` selain `playerctld`.
-3. Daemon mendengarkan sinyal login1 `PrepareForSleep` serta `Lock` dan `Unlock` pada sesi login sendiri.
-4. Semua input masuk ke satu loop agregator yang diteruskan ke `FocusTracker` dan `MusicTracker`.
-5. Tracker menghasilkan segmen fokus, interval aktivitas, dan sesi musik yang sudah selesai.
-6. Daemon menulis hasil tracker ke SQLite. Segmen terbuka di-checkpoint tiap 60 detik dengan menutup dan membuka segmen baru agar crash hanya kehilangan segmen yang sedang berjalan paling lama semenit.
-7. CLI dan dashboard membaca SQLite. Pause, jurnal, daftar privat, dan penghapusan diubah lewat soket kontrol agar tracker daemon langsung ikut berubah.
+3. Daemon juga mempolling `/proc` tiap 5 detik dan memetakan proses ke aplikasi lewat berkas desktop, untuk mencatat semua aplikasi yang terbuka termasuk yang berada di latar belakang. Pencatatan proses ini adalah pelengkap dan tidak bergantung pada ekstensi Shell, sehingga tetap bekerja sebelum login ulang mengaktifkan ekstensi.
+4. Daemon mendengarkan sinyal login1 `PrepareForSleep` serta `Lock` dan `Unlock` pada sesi login sendiri.
+5. Semua input masuk ke satu loop agregator yang diteruskan ke `FocusTracker`, `MusicTracker`, dan `ProcessTracker`.
+6. Tracker menghasilkan segmen fokus, interval aktivitas, sesi musik, dan sesi proses yang sudah selesai.
+7. Daemon menulis hasil tracker ke SQLite. Segmen terbuka di-checkpoint tiap 60 detik dengan menutup dan membuka segmen baru agar crash hanya kehilangan segmen yang sedang berjalan paling lama semenit.
+8. CLI dan dashboard membaca SQLite. Pause, jurnal, daftar privat, dan penghapusan diubah lewat soket kontrol agar tracker daemon langsung ikut berubah.
 
 ## State machine fokus
 
