@@ -17,6 +17,8 @@ fn value_to_string(value: &Value) -> Option<String> {
     match value {
         Value::Str(s) => Some(s.to_string()),
         Value::ObjectPath(p) => Some(p.to_string()),
+        // Nilai metadata a{sv} terbungkus Variant yang perlu dibuka.
+        Value::Value(inner) => value_to_string(inner),
         _ => None,
     }
 }
@@ -24,10 +26,8 @@ fn value_to_string(value: &Value) -> Option<String> {
 fn value_to_string_list(value: &Value) -> Vec<String> {
     match value {
         Value::Str(s) => vec![s.to_string()],
-        Value::Array(arr) => arr
-            .iter()
-            .filter_map(value_to_string)
-            .collect(),
+        Value::Array(arr) => arr.iter().filter_map(value_to_string).collect(),
+        Value::Value(inner) => value_to_string_list(inner),
         _ => Vec::new(),
     }
 }
@@ -37,6 +37,7 @@ fn value_to_i64(value: &Value) -> Option<i64> {
         Value::U64(n) => i64::try_from(*n).ok(),
         Value::I64(n) => Some(*n),
         Value::I32(n) => Some(*n as i64),
+        Value::Value(inner) => value_to_i64(inner),
         _ => None,
     }
 }
