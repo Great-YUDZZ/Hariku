@@ -1,0 +1,8 @@
+{
+  "uuid": "hariku-tracker@yudz.local",
+  "name": "Hariku Tracker",
+  "description": "Melaporkan fokus window, judul window, status idle, dan lock layar ke daemon Hariku lewat soket Unix lokal.",
+  "shell-version": ["48"],
+  "url": "https://github.com/Great-YUDZZ/Hariku",
+  "version": 1
+}
