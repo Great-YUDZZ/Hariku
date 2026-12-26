@@ -1,12 +1,5 @@
 //! State machine pencatat aktivitas.
 //!
-//! Modul ini murni logika: tidak menyentuh D-Bus, soket, atau SQLite.
-//! Semua input adalah event bertimestamp yang dikirim daemon dari
-//! ekstensi GNOME (fokus window, idle), login1 (lock, sleep), polling
-//! MPRIS (snapshot player), dan timer daemon (tick dan checkpoint).
-//! Hasilnya adalah daftar segmen dan sesi yang tinggal ditulis ke
-//! database. Karena murni, seluruh perilaku kritis bisa diunit test
-//! tanpa lingkungan desktop sungguhan.
 
 use crate::models::*;
 
@@ -50,7 +43,6 @@ pub struct FocusTracker {
     activity: Option<OpenActivity>,
     /// Fokus terakhir yang diketahui, untuk dibuka lagi setelah idle,
     /// lock, atau sleep selesai. Dikosongkan saat pause agar tidak
-    /// salah atribusi setelah resume.
     last_focus: Option<(String, Option<String>)>,
 }
 
@@ -167,7 +159,6 @@ impl FocusTracker {
 
     /// Judul window aplikasi yang sedang difokuskan berubah, misalnya
     /// tab browser berpindah atau file editor berganti. Segmen ditutup
-    /// dan dibuka lagi agar konteks per judul tercatat terpisah.
     pub fn title_change(
         &mut self,
         app_id: &str,
@@ -180,8 +171,8 @@ impl FocusTracker {
             return;
         }
         // Hanya catat sebagai fokus terakhir bila memang aplikasi aktifnya.
-        let is_current_app = matches!(&self.current, Some(c) if c.app_id == app_id)
-            || self.current.is_none();
+        let is_current_app =
+            matches!(&self.current, Some(c) if c.app_id == app_id) || self.current.is_none();
         if is_current_app {
             self.last_focus = Some((app_id.to_string(), title.clone()));
         }
@@ -243,7 +234,6 @@ impl FocusTracker {
 
     /// Pause menghentikan semua pencatatan. Resume sengaja tidak membuka
     /// segmen secara otomatis; event fokus berikutnya dari ekstensi
-    /// yang akan membuka segmen baru agar atribusi selalu segar.
     pub fn set_paused(&mut self, paused: bool, at: i64, day: &str, out: &mut TrackerOutput) {
         if self.state.paused == paused {
             return;
@@ -304,7 +294,6 @@ impl FocusTracker {
 
     /// Checkpoint berkala: menutup segmen terbuka pada `at` lalu membuka
     /// lagi, supaya pekerjaan daemon yang terputus hanya kehilangan
-    /// segmen yang sedang berjalan paling lama semenit.
     pub fn checkpoint(&mut self, at: i64, day: &str, out: &mut TrackerOutput) {
         if let Some(cur) = self.current.take() {
             if at > cur.started_at {
@@ -359,6 +348,7 @@ struct OpenTrack {
     last_position_us: Option<i64>,
     played_us: i64,
     max_position_us: i64,
+    last_status: String,
 }
 
 /// True bila posisi meloncat mundur dari tengah lagu ke dalam lima
@@ -369,13 +359,11 @@ fn delta_is_restart(last_pos_us: i64, pos_us: i64) -> bool {
 
 /// Pencatat sesi lagu dari snapshot polling MPRIS.
 ///
-/// Aturan yang diterapkan di sini adalah definisi skip dan replay
-/// Hariku: pindah ke lagu lain sebelum lagu selesai berarti skip,
-/// lagu yang selesai natural berarti completed, dan play ulang lagu
-/// yang sama setelah selesai atau di-restart dari awal berarti replay.
 #[derive(Debug, Default)]
 pub struct MusicTracker {
-    current: Option<OpenTrack>,
+    // Satu lagu terbuka per player, supaya browser dan player lain
+    // yang sama-sama terlihat di bus tidak saling memfinalisasi.
+    current_by_player: std::collections::HashMap<String, OpenTrack>,
     /// Sesi terakhir yang benar-benar disimpan, untuk deteksi replay.
     last_saved: Option<(TrackIdentity, MusicEndReason)>,
 }
@@ -389,7 +377,10 @@ impl MusicTracker {
         match &self.last_saved {
             Some((prev_identity, reason)) => {
                 prev_identity.same_track(identity)
-                    && matches!(reason, MusicEndReason::Completed | MusicEndReason::Restarted)
+                    && matches!(
+                        reason,
+                        MusicEndReason::Completed | MusicEndReason::Restarted
+                    )
             }
             None => false,
         }
@@ -398,33 +389,38 @@ impl MusicTracker {
     fn start_track(&mut self, snap: &PlayerSnapshot, at: i64, day: &str, _is_replay_hint: bool) {
         // Status replay sesi ini dihitung saat finalisasi dari sesi
         // tersimpan sebelumnya, bukan disimpan di OpenTrack.
-        self.current = Some(OpenTrack {
-            identity: snap.identity(),
-            album: snap.album.clone(),
-            length_us: snap.length_us,
-            started_at: at,
-            day: day.to_string(),
-            last_poll_at: at,
-            last_position_us: snap.position_us,
-            played_us: 0,
-            max_position_us: snap.position_us.unwrap_or(0),
-        });
+        let player = snap.player.clone();
+        self.current_by_player.insert(
+            player,
+            OpenTrack {
+                identity: snap.identity(),
+                album: snap.album.clone(),
+                length_us: snap.length_us,
+                started_at: at,
+                day: day.to_string(),
+                last_poll_at: at,
+                last_position_us: snap.position_us,
+                played_us: 0,
+                max_position_us: snap.position_us.unwrap_or(0),
+                last_status: snap.playback_status.clone(),
+            },
+        );
     }
 
     /// Menutup lagu berjalan dan menyimpan sesi bila durasi dengarnya
     /// masuk akal (minimal 2 detik) agar snapshot sesaat tidak jadi noise.
-    fn finalize(
+    fn finalize_player(
         &mut self,
+        player: &str,
         at: i64,
         reason: MusicEndReason,
         out: &mut TrackerOutput,
     ) -> Option<TrackIdentity> {
-        let cur = self.current.take()?;
+        let cur = self.current_by_player.remove(player)?;
         let played_seconds = cur.played_us / 1_000_000;
         if played_seconds >= 2 {
             // Replay adalah sifat sesi ini terhadap sesi sebelumnya.
             // Karena itu `is_replay` sesi yang baru ditutup dihitung dari
-            // last_saved sebelum sesi ini disimpan.
             let is_replay = self.compute_is_replay(&cur.identity);
             let identity = cur.identity.clone();
             out.music.push(MusicSession {
@@ -449,8 +445,8 @@ impl MusicTracker {
     }
 
     fn reason_for_track_change(&self, cur: &OpenTrack) -> MusicEndReason {
-        let near_end = cur.length_us > 0
-            && cur.max_position_us >= cur.length_us.saturating_sub(3_000_000);
+        let near_end =
+            cur.length_us > 0 && cur.max_position_us >= cur.length_us.saturating_sub(3_000_000);
         if near_end {
             MusicEndReason::Completed
         } else {
@@ -468,35 +464,31 @@ impl MusicTracker {
         out: &mut TrackerOutput,
     ) {
         // Pergantian hari di tengah lagu: tutup sesi kemarin di batas hari.
-        let rollover = matches!(&self.current, Some(c) if c.day != day);
+        let rollover = matches!(self.current_by_player.get(&snap.player), Some(c) if c.day != day);
         if rollover {
-            self.finalize(day_start, MusicEndReason::Interrupted, out);
+            self.finalize_player(&snap.player, day_start, MusicEndReason::Interrupted, out);
         }
 
         if snap.title.trim().is_empty() {
-            // Player melaporkan tidak ada lagu. Bila lagu berjalan berasal
-            // dari player yang sama, anggap player berhenti merespons.
-            let same_player = matches!(&self.current, Some(c) if c.identity.player == snap.player);
-            if same_player {
-                self.finalize(at, MusicEndReason::PlayerClosed, out);
-            }
+            // Player melaporkan tidak ada lagu, lagunya dianggap berhenti.
+            self.finalize_player(&snap.player, at, MusicEndReason::PlayerClosed, out);
             return;
         }
 
         let identity = snap.identity();
-        let track_changed = match &self.current {
+        let track_changed = match self.current_by_player.get(&snap.player) {
             None => false,
             Some(cur) => !cur.identity.same_track(&identity),
         };
         if track_changed {
             let reason = {
-                let cur = self.current.as_ref().unwrap();
+                let cur = self.current_by_player.get(&snap.player).unwrap();
                 self.reason_for_track_change(cur)
             };
-            self.finalize(at, reason, out);
+            self.finalize_player(&snap.player, at, reason, out);
         }
 
-        if self.current.is_none() {
+        if !self.current_by_player.contains_key(&snap.player) {
             self.start_track(snap, at, day, false);
             return;
         }
@@ -504,23 +496,22 @@ impl MusicTracker {
         // Deteksi restart manual lagu yang sama sebelum meminjam current
         // secara mutable, karena finalize perlu meminjam self juga.
         let is_restart = {
-            let cur = self.current.as_ref().unwrap();
+            let cur = self.current_by_player.get(&snap.player).unwrap();
             match (snap.position_us, cur.last_position_us) {
-                (Some(pos), Some(last_pos)) => {
-                    snap.is_playing() && delta_is_restart(last_pos, pos)
-                }
+                (Some(pos), Some(last_pos)) => snap.is_playing() && delta_is_restart(last_pos, pos),
                 _ => false,
             }
         };
         if is_restart {
             let restart_snap = snap.clone();
-            self.finalize(at, MusicEndReason::Restarted, out);
+            self.finalize_player(&snap.player, at, MusicEndReason::Restarted, out);
             self.start_track(&restart_snap, at, day, true);
             return;
         }
 
         // Lagu yang sama: akumulasikan waktu dengar dari delta posisi.
-        let cur = self.current.as_mut().unwrap();
+        let cur = self.current_by_player.get_mut(&snap.player).unwrap();
+        cur.last_status = snap.playback_status.clone();
         if snap.length_us > 0 {
             cur.length_us = snap.length_us;
         }
@@ -564,22 +555,27 @@ impl MusicTracker {
 
     /// Player yang menghilang dari bus (browser ditutup, tab media berhenti).
     pub fn player_gone(&mut self, player: &str, at: i64, out: &mut TrackerOutput) {
-        let same = matches!(&self.current, Some(c) if c.identity.player == player);
-        if same {
-            self.finalize(at, MusicEndReason::PlayerClosed, out);
-        }
+        self.finalize_player(player, at, MusicEndReason::PlayerClosed, out);
     }
 
-    /// Mengakhiri lagu berjalan untuk pause perekaman atau shutdown.
+    /// Mengakhiri semua lagu berjalan untuk pause perekaman atau shutdown.
     pub fn interrupt(&mut self, at: i64, out: &mut TrackerOutput) {
-        if self.current.is_some() {
-            self.finalize(at, MusicEndReason::Interrupted, out);
+        let players: Vec<String> = self.current_by_player.keys().cloned().collect();
+        for player in players {
+            self.finalize_player(&player, at, MusicEndReason::Interrupted, out);
         }
     }
 
-    /// Snapshot lagu yang sedang tercatat, untuk status now playing.
+    /// Lagu yang sedang diprioritaskan untuk status now playing.
     pub fn current_identity(&self) -> Option<TrackIdentity> {
-        self.current.as_ref().map(|c| c.identity.clone())
+        let mut tracks: Vec<&OpenTrack> = self.current_by_player.values().collect();
+        tracks.sort_by_key(|c| c.started_at);
+        tracks
+            .iter()
+            .rev()
+            .find(|c| c.last_status == "Playing")
+            .or_else(|| tracks.last())
+            .map(|c| c.identity.clone())
     }
 }
 
@@ -614,9 +610,14 @@ mod tests {
         t.idle_changed(false, 500, DAY, &mut out);
         t.focus("brave", Some("x".into()), 600, DAY, &mut out);
         t.finish(700, &mut out);
-        let code_secs: i64 = out.focus.iter().filter(|f| f.app_id == "code").map(|f| f.seconds()).sum();
+        let code_secs: i64 = out
+            .focus
+            .iter()
+            .filter(|f| f.app_id == "code")
+            .map(|f| f.seconds())
+            .sum();
         assert_eq!(code_secs, 200); // 100 sebelum idle + 100 sesudahnya
-        // Interval idle tercatat terpisah selama 300 detik.
+                                    // Interval idle tercatat terpisah selama 300 detik.
         let idle_total: i64 = out
             .activity
             .iter()
@@ -725,5 +726,30 @@ mod tests {
         t.interrupt(220, &mut out);
         assert_eq!(out.music.len(), 1);
         assert_eq!(out.music[0].played_seconds, 20);
+    }
+
+    #[test]
+    fn dua_player_tercatat_tanpa_saling_memfinalisasi() {
+        let mut other = snap("X", "Artis Lain", 0, "Playing");
+        other.player = "player-lain".into();
+        let mut t = MusicTracker::new();
+        let mut out = TrackerOutput::default();
+        // Snapshot dua player bergantian seperti batch polling daemon.
+        t.snapshot(&snap("A", "Artis", 0, "Playing"), 100, DAY, 0, &mut out);
+        t.snapshot(&other, 100, DAY, 0, &mut out);
+        t.snapshot(&snap("A", "Artis", 10, "Playing"), 110, DAY, 0, &mut out);
+        let mut other2 = snap("X", "Artis Lain", 10, "Playing");
+        other2.player = "player-lain".into();
+        t.snapshot(&other2, 110, DAY, 0, &mut out);
+        t.interrupt(120, &mut out);
+        assert_eq!(out.music.len(), 2);
+        assert!(out
+            .music
+            .iter()
+            .any(|m| m.title == "A" && m.played_seconds >= 10));
+        assert!(out
+            .music
+            .iter()
+            .any(|m| m.title == "X" && m.played_seconds >= 10));
     }
 }

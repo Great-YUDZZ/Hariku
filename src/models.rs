@@ -1,17 +1,8 @@
 //! Model data inti Hariku.
 //!
-//! File ini hanya berisi struktur data polos (tanpa logika I/O) supaya
-//! dipakai bersama oleh daemon, lapisan database, tracker, dan CLI.
-//! Waktu selalu disimpan sebagai Unix timestamp (detik) agar tidak ambigu
-//! lintas zona waktu; kolom `day` adalah tanggal lokal `YYYY-MM-DD` yang
-//! diturunkan darinya untuk query laporan per hari dan per bulan.
 
 /// Satu segmen aplikasi aktif yang berkesinambungan.
 ///
-/// Segmen ditutup setiap kali fokus berpindah aplikasi, user menjadi idle,
-/// layar terkunci, sistem tidur, perekaman dijeda, tengah malam, atau
-/// checkpoint berkala. Satu sesi panjang karena itu bisa tersimpan sebagai
-/// beberapa baris segmen; laporan memakai SUM atas semua segmen.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct FocusSegment {
     /// Identifier aplikasi (wm_class dari GNOME, misalnya "brave-browser").

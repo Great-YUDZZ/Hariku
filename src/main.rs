@@ -8,7 +8,11 @@ use hariku::db::{self, DaySummary, MonthSummary};
 use hariku::protocol::{ControlCommand, ControlResponse};
 
 #[derive(Parser)]
-#[command(name = "hariku", version, about = "Pencatat aktivitas komputer lokal (Linux GNOME Wayland)")]
+#[command(
+    name = "hariku",
+    version,
+    about = "Pencatat aktivitas komputer lokal (Linux GNOME Wayland)"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
@@ -95,9 +99,18 @@ fn format_duration(seconds: i64) -> String {
 
 fn print_day(day: &DaySummary) {
     println!("Hariku - {}", day.day);
-    println!("Waktu aktif aplikasi : {}", format_duration(day.active_seconds));
-    println!("Laptop menyala       : {}", format_duration(day.laptop_on_seconds));
-    println!("Waktu idle           : {}", format_duration(day.idle_seconds));
+    println!(
+        "Waktu aktif aplikasi : {}",
+        format_duration(day.active_seconds)
+    );
+    println!(
+        "Laptop menyala       : {}",
+        format_duration(day.laptop_on_seconds)
+    );
+    println!(
+        "Waktu idle           : {}",
+        format_duration(day.idle_seconds)
+    );
     if let (Some(first), Some(last)) = (day.first_active_at, day.last_active_at) {
         println!("Aktif pertama        : {}", format_ts(first));
         println!("Aktif terakhir       : {}", format_ts(last));
@@ -106,7 +119,12 @@ fn print_day(day: &DaySummary) {
         println!("\nAplikasi teratas:");
         for app in &day.top_apps {
             let ctx = app.example_title.as_deref().unwrap_or("-");
-            println!("  {:<28} {:>12}  ({})", app.app_id, format_duration(app.seconds), ctx);
+            println!(
+                "  {:<28} {:>12}  ({})",
+                app.app_id,
+                format_duration(app.seconds),
+                ctx
+            );
         }
     }
     if !day.top_tracks.is_empty() {
@@ -136,14 +154,28 @@ fn print_day(day: &DaySummary) {
 fn print_month(month: &MonthSummary) {
     println!("Hariku - {}", month.month);
     println!("Hari aktif           : {} hari", month.active_days);
-    println!("Waktu aktif aplikasi : {}", format_duration(month.focus_seconds));
-    println!("Laptop menyala       : {}", format_duration(month.laptop_on_seconds));
-    println!("Musik didengar       : {}", format_duration(month.music_seconds));
+    println!(
+        "Waktu aktif aplikasi : {}",
+        format_duration(month.focus_seconds)
+    );
+    println!(
+        "Laptop menyala       : {}",
+        format_duration(month.laptop_on_seconds)
+    );
+    println!(
+        "Musik didengar       : {}",
+        format_duration(month.music_seconds)
+    );
     if !month.top_apps.is_empty() {
         println!("\nAplikasi teratas bulan ini:");
         for app in &month.top_apps {
             let ctx = app.example_title.as_deref().unwrap_or("-");
-            println!("  {:<28} {:>12}  ({})", app.app_id, format_duration(app.seconds), ctx);
+            println!(
+                "  {:<28} {:>12}  ({})",
+                app.app_id,
+                format_duration(app.seconds),
+                ctx
+            );
         }
     }
     if !month.top_tracks.is_empty() {
@@ -162,7 +194,12 @@ fn print_month(month: &MonthSummary) {
     if !month.top_artists.is_empty() {
         println!("\nArtis terlaris:");
         for a in &month.top_artists {
-            println!("  {:<34} {:>12}  plays={}", a.artist, format_duration(a.played_seconds), a.plays);
+            println!(
+                "  {:<34} {:>12}  plays={}",
+                a.artist,
+                format_duration(a.played_seconds),
+                a.plays
+            );
         }
     }
     if !month.notes.is_empty() {
@@ -214,10 +251,16 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         },
         Some(Command::Today { json }) => {
             let (today, _, _) = config::today_parts();
-            match db::Db::open(&cfg.db_path).and_then(|d| d.day_summary(&today)).map_err(|e| e.to_string()) {
+            match db::Db::open(&cfg.db_path)
+                .and_then(|d| d.day_summary(&today))
+                .map_err(|e| e.to_string())
+            {
                 Ok(summary) => {
                     if json {
-                        println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&summary).unwrap_or_default()
+                        );
                     } else {
                         print_day(&summary);
                     }
@@ -231,10 +274,16 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         }
         Some(Command::Month { month, json }) => {
             let target = month.unwrap_or_else(|| chrono::Local::now().format("%Y-%m").to_string());
-            match db::Db::open(&cfg.db_path).and_then(|d| d.month_summary(&target)).map_err(|e| e.to_string()) {
+            match db::Db::open(&cfg.db_path)
+                .and_then(|d| d.month_summary(&target))
+                .map_err(|e| e.to_string())
+            {
                 Ok(summary) => {
                     if json {
-                        println!("{}", serde_json::to_string_pretty(&summary).unwrap_or_default());
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&summary).unwrap_or_default()
+                        );
                     } else {
                         print_month(&summary);
                     }
@@ -249,7 +298,10 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         Some(Command::Status { json }) => match control(cfg, ControlCommand::Status).await {
             Ok(resp) if resp.ok => {
                 if json {
-                    println!("{}", serde_json::to_string_pretty(&resp.data).unwrap_or_default());
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&resp.data).unwrap_or_default()
+                    );
                 } else {
                     print_response(&resp);
                 }
@@ -290,7 +342,11 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         Some(Command::Pause) => match control(cfg, ControlCommand::Pause).await {
             Ok(resp) => {
                 print_response(&resp);
-                if resp.ok { 0 } else { 1 }
+                if resp.ok {
+                    0
+                } else {
+                    1
+                }
             }
             Err(e) => {
                 eprintln!("{e}");
@@ -300,7 +356,11 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         Some(Command::Resume) => match control(cfg, ControlCommand::Resume).await {
             Ok(resp) => {
                 print_response(&resp);
-                if resp.ok { 0 } else { 1 }
+                if resp.ok {
+                    0
+                } else {
+                    1
+                }
             }
             Err(e) => {
                 eprintln!("{e}");
@@ -316,7 +376,11 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
             match control(cfg, command).await {
                 Ok(resp) => {
                     print_response(&resp);
-                    if resp.ok { 0 } else { 1 }
+                    if resp.ok {
+                        0
+                    } else {
+                        1
+                    }
                 }
                 Err(e) => {
                     eprintln!("{e}");
@@ -332,12 +396,18 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
             let command = if let Some(day) = day {
                 ControlCommand::DeleteDay { day }
             } else {
-                ControlCommand::DeleteApp { app_id: app.unwrap() }
+                ControlCommand::DeleteApp {
+                    app_id: app.unwrap(),
+                }
             };
             match control(cfg, command).await {
                 Ok(resp) => {
                     print_response(&resp);
-                    if resp.ok { 0 } else { 1 }
+                    if resp.ok {
+                        0
+                    } else {
+                        1
+                    }
                 }
                 Err(e) => {
                     eprintln!("{e}");
@@ -346,7 +416,16 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
             }
         }
         Some(Command::Note { body, mood, day }) => {
-            match control(cfg, ControlCommand::NoteAdd { day: day.clone(), mood: mood.clone(), body: body.clone() }).await {
+            match control(
+                cfg,
+                ControlCommand::NoteAdd {
+                    day: day.clone(),
+                    mood: mood.clone(),
+                    body: body.clone(),
+                },
+            )
+            .await
+            {
                 Ok(resp) if resp.ok => {
                     print_response(&resp);
                     0
@@ -359,7 +438,9 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
                     // Daemon mati: tulis langsung agar jurnal tidak hilang.
                     let target_day = day.unwrap_or_else(|| config::today_parts().0);
                     match db::Db::open(&cfg.db_path)
-                        .and_then(|d| d.add_note(&target_day, mood.as_deref(), &body, config::now_ts()))
+                        .and_then(|d| {
+                            d.add_note(&target_day, mood.as_deref(), &body, config::now_ts())
+                        })
                         .map_err(|e| e.to_string())
                     {
                         Ok(_) => {
@@ -376,4 +457,3 @@ async fn run(cli: Cli, cfg: &Config) -> i32 {
         }
     }
 }
-

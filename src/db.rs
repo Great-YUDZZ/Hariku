@@ -1,9 +1,5 @@
 //! Lapisan SQLite Hariku.
 //!
-//! Semua data tersimpan lokal dalam satu file SQLite. Modul ini adalah
-//! satu-satunya tempat yang menyentuh SQL, sehingga query laporan dan
-//! skema terpusat di sini. Lihat `docs/ERD.md` untuk diagram relasinya
-//! dan `docs/API.md` untuk kontrak perintah kontrol.
 
 use crate::models::{ActivityInterval, FocusSegment, MusicEndReason, MusicSession};
 use rusqlite::{params, Connection};
@@ -38,7 +34,6 @@ impl Db {
 
     /// Membuat tabel pada instalasi baru atau menaikkan versi skema.
     /// Sekarang baru versi 1; fungsi ini sengaja dipisah supaya migrasi
-    /// berikutnya tinggal menambah blok `if version < 2`.
     fn migrate(&self) -> Result<(), rusqlite::Error> {
         let version: i64 = self
             .conn
@@ -115,7 +110,13 @@ impl Db {
         self.conn.execute(
             "INSERT INTO focus_sessions (app_id, window_title, started_at, ended_at, day)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![seg.app_id, seg.window_title, seg.started_at, seg.ended_at, seg.day],
+            params![
+                seg.app_id,
+                seg.window_title,
+                seg.started_at,
+                seg.ended_at,
+                seg.day
+            ],
         )
     }
 
@@ -142,7 +143,10 @@ impl Db {
         )
     }
 
-    pub fn insert_activity_interval(&self, iv: &ActivityInterval) -> Result<usize, rusqlite::Error> {
+    pub fn insert_activity_interval(
+        &self,
+        iv: &ActivityInterval,
+    ) -> Result<usize, rusqlite::Error> {
         if iv.seconds() <= 0 {
             return Ok(0);
         }
@@ -177,7 +181,6 @@ impl Db {
 
     /// Status pause perekaman. Disimpan di database supaya bertahan
     /// saat daemon restart, dan bisa dibalik oleh CLI, dashboard,
-    /// maupun tombol pada dashboard.
     pub fn is_paused(&self) -> bool {
         self.get_setting("paused")
             .ok()
@@ -222,7 +225,10 @@ impl Db {
     }
 
     pub fn notes_for_day(&self, day: &str) -> Result<Vec<NoteRow>, rusqlite::Error> {
-        self.query_notes("SELECT day, mood, body, created_at FROM notes WHERE day = ?1 ORDER BY created_at", params![day])
+        self.query_notes(
+            "SELECT day, mood, body, created_at FROM notes WHERE day = ?1 ORDER BY created_at",
+            params![day],
+        )
     }
 
     pub fn notes_for_month(&self, month: &str) -> Result<Vec<NoteRow>, rusqlite::Error> {
@@ -259,12 +265,19 @@ impl Db {
     /// terhapus per tabel untuk dilaporkan ke pengguna.
     pub fn delete_by_day(&self, day: &str) -> Result<DeleteCounts, rusqlite::Error> {
         Ok(DeleteCounts {
-            focus: self.conn.execute("DELETE FROM focus_sessions WHERE day = ?1", params![day])?,
-            music: self.conn.execute("DELETE FROM music_sessions WHERE day = ?1", params![day])?,
-            activity: self
+            focus: self
                 .conn
-                .execute("DELETE FROM activity_intervals WHERE day = ?1", params![day])?,
-            notes: self.conn.execute("DELETE FROM notes WHERE day = ?1", params![day])?,
+                .execute("DELETE FROM focus_sessions WHERE day = ?1", params![day])?,
+            music: self
+                .conn
+                .execute("DELETE FROM music_sessions WHERE day = ?1", params![day])?,
+            activity: self.conn.execute(
+                "DELETE FROM activity_intervals WHERE day = ?1",
+                params![day],
+            )?,
+            notes: self
+                .conn
+                .execute("DELETE FROM notes WHERE day = ?1", params![day])?,
         })
     }
 
@@ -272,12 +285,14 @@ impl Db {
     /// nama player musik yang sama persis.
     pub fn delete_by_app(&self, app_id: &str) -> Result<DeleteCounts, rusqlite::Error> {
         Ok(DeleteCounts {
-            focus: self
-                .conn
-                .execute("DELETE FROM focus_sessions WHERE app_id = ?1", params![app_id])?,
-            music: self
-                .conn
-                .execute("DELETE FROM music_sessions WHERE player = ?1", params![app_id])?,
+            focus: self.conn.execute(
+                "DELETE FROM focus_sessions WHERE app_id = ?1",
+                params![app_id],
+            )?,
+            music: self.conn.execute(
+                "DELETE FROM music_sessions WHERE player = ?1",
+                params![app_id],
+            )?,
             activity: 0,
             notes: 0,
         })
@@ -299,7 +314,6 @@ impl Db {
     fn top_apps(&self, day_filter: &str, value: &str) -> Vec<AppTotal> {
         // day_filter adalah kondisi SQL statis dari kode sendiri
         // ("day = ?1" atau "substr(day,1,7) = ?1"), bukan input pengguna,
-        // jadi aman digabungkan ke string SQL. Nilai selalu lewat parameter.
         let sql = format!(
             "SELECT app_id, SUM(ended_at - started_at) AS secs, COUNT(*) AS segs
              FROM focus_sessions WHERE {day_filter}
@@ -334,7 +348,9 @@ impl Db {
             );
             if let Ok(mut st) = self.conn.prepare(&sql_t) {
                 app.example_title = st
-                    .query_row(rusqlite::params![app.app_id, value], |row| row.get::<_, String>(0))
+                    .query_row(rusqlite::params![app.app_id, value], |row| {
+                        row.get::<_, String>(0)
+                    })
                     .ok();
             }
         }
@@ -375,7 +391,8 @@ impl Db {
 
     /// Ringkasan satu hari untuk tile dashboard dan CLI `today`.
     pub fn day_summary(&self, day: &str) -> Result<DaySummary, rusqlite::Error> {
-        let focus_sql = "SELECT COALESCE(SUM(ended_at - started_at),0) FROM focus_sessions WHERE day = ?1";
+        let focus_sql =
+            "SELECT COALESCE(SUM(ended_at - started_at),0) FROM focus_sessions WHERE day = ?1";
         let (first_active, last_active) = {
             let mut stmt = self.conn.prepare(
                 "SELECT MIN(started_at), MAX(ended_at) FROM activity_intervals
@@ -567,10 +584,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let path = std::env::temp_dir().join(format!(
-            "hariku-test-{}-{uniq}-{n}.db",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("hariku-test-{}-{uniq}-{n}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         (Db::open(&path).unwrap(), path)
     }
@@ -588,9 +603,12 @@ mod tests {
     #[test]
     fn laporan_harian_mengagregasi_aplikasi_dan_triples() {
         let (db, path) = temp_db();
-        db.insert_focus_segment(&seg("code", 100, 3700, "2026-12-26")).unwrap();
-        db.insert_focus_segment(&seg("code", 4000, 4600, "2026-12-26")).unwrap();
-        db.insert_focus_segment(&seg("brave", 5000, 6800, "2026-12-26")).unwrap();
+        db.insert_focus_segment(&seg("code", 100, 3700, "2026-12-26"))
+            .unwrap();
+        db.insert_focus_segment(&seg("code", 4000, 4600, "2026-12-26"))
+            .unwrap();
+        db.insert_focus_segment(&seg("brave", 5000, 6800, "2026-12-26"))
+            .unwrap();
         db.insert_activity_interval(&ActivityInterval {
             kind: K::Active,
             started_at: 100,
@@ -635,7 +653,8 @@ mod tests {
         assert!(!db.is_paused());
         db.set_paused(true).unwrap();
         assert!(db.is_paused());
-        db.set_private_apps(&["keepassxc".into(), "brave".into()]).unwrap();
+        db.set_private_apps(&["keepassxc".into(), "brave".into()])
+            .unwrap();
         assert_eq!(db.private_apps(), vec!["keepassxc", "brave"]);
         let _ = std::fs::remove_file(path);
     }
@@ -643,12 +662,16 @@ mod tests {
     #[test]
     fn hapus_per_hari_dan_aplikasi() {
         let (db, path) = temp_db();
-        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-26")).unwrap();
-        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-27")).unwrap();
+        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-26"))
+            .unwrap();
+        db.insert_focus_segment(&seg("code", 100, 200, "2026-12-27"))
+            .unwrap();
         let counts = db.delete_by_app("code").unwrap();
         assert_eq!(counts.focus, 2);
-        db.insert_focus_segment(&seg("brave", 100, 200, "2026-12-26")).unwrap();
-        db.add_note("2026-12-26", Some("senang"), "hari ini", 100).unwrap();
+        db.insert_focus_segment(&seg("brave", 100, 200, "2026-12-26"))
+            .unwrap();
+        db.add_note("2026-12-26", Some("senang"), "hari ini", 100)
+            .unwrap();
         let counts = db.delete_by_day("2026-12-26").unwrap();
         assert_eq!(counts.focus, 1);
         assert_eq!(counts.notes, 1);

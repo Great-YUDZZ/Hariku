@@ -94,7 +94,14 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
         if suffix.starts_with("playerctld") {
             continue;
         }
-        let props = match get_all(conn, &name, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player").await {
+        let props = match get_all(
+            conn,
+            &name,
+            "/org/mpris/MediaPlayer2",
+            "org.mpris.MediaPlayer2.Player",
+        )
+        .await
+        {
             Ok(p) => p,
             Err(_) => continue,
         };
@@ -103,11 +110,18 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
             .and_then(value_to_string)
             .unwrap_or_else(|| "Stopped".to_string());
         let position_us = get("Position").and_then(value_to_i64);
-        let (mut title, mut artist, mut album, mut length_us, mut track_id) =
-            (String::new(), String::new(), String::new(), 0i64, String::new());
+        let (mut title, mut artist, mut album, mut length_us, mut track_id) = (
+            String::new(),
+            String::new(),
+            String::new(),
+            0i64,
+            String::new(),
+        );
         if let Some(Value::Dict(dict)) = get("Metadata") {
             for (key, val) in dict.iter() {
-                let Some(key_str) = value_to_string(key) else { continue };
+                let Some(key_str) = value_to_string(key) else {
+                    continue;
+                };
                 match key_str.as_str() {
                     "xesam:title" => title = value_to_string(val).unwrap_or_default(),
                     "xesam:artist" => artist = value_to_string_list(val).join(", "),

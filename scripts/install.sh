@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Memasang Hariku: binary daemon, unit systemd user, ekstensi GNOME.
-# Opsi: --no-build pakai binary existing, --no-start tidak menyalakan service.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

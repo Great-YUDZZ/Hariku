@@ -1,14 +1,5 @@
 //! Protokol soket Unix lokal antara komponen Hariku.
 //!
-//! Ada dua soket teks JSON-lines:
-//! - soket event: ekstensi GNOME menulis event fokus dan idle,
-//!   daemon tidak pernah menjawab di soket ini.
-//! - soket kontrol: CLI dan dashboard mengirim perintah dan membaca
-//!   satu baris JSON jawaban per perintah.
-//!
-//! Kontrak lengkapnya didokumentasikan di `docs/API.md`. Waktu event
-//! memakai waktu terima daemon bila field `at` kosong, supaya tidak ada
-//! masalah perbedaan jam antar proses.
 
 use serde::{Deserialize, Serialize};
 
@@ -73,10 +64,18 @@ pub enum ControlCommand {
     Pause,
     Resume,
     PrivateList,
-    PrivateAdd { app_id: String },
-    PrivateRemove { app_id: String },
-    DeleteDay { day: String },
-    DeleteApp { app_id: String },
+    PrivateAdd {
+        app_id: String,
+    },
+    PrivateRemove {
+        app_id: String,
+    },
+    DeleteDay {
+        day: String,
+    },
+    DeleteApp {
+        app_id: String,
+    },
     /// day kosong berarti hari ini menurut daemon.
     NoteAdd {
         #[serde(default)]

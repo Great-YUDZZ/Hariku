@@ -52,7 +52,11 @@ fn persist(db: &SharedDb, out: &TrackerOutput) {
 }
 
 fn is_private(db: &SharedDb, app_id: &str) -> bool {
-    db.lock().unwrap().private_apps().iter().any(|a| a == app_id)
+    db.lock()
+        .unwrap()
+        .private_apps()
+        .iter()
+        .any(|a| a == app_id)
 }
 
 fn filtered_title(db: &SharedDb, app_id: &str, title: Option<String>) -> Option<String> {
@@ -85,7 +89,9 @@ async fn event_socket_server(path: PathBuf, tx: mpsc::Sender<DaemonEvent>) {
     };
     log(format!("soket event aktif di {}", path.display()));
     loop {
-        let Ok((stream, _)) = listener.accept().await else { continue };
+        let Ok((stream, _)) = listener.accept().await else {
+            continue;
+        };
         let tx = tx.clone();
         tokio::spawn(async move {
             let reader = BufReader::new(stream);
@@ -122,7 +128,9 @@ async fn control_socket_server(path: PathBuf, tx: mpsc::Sender<DaemonEvent>) {
     };
     log(format!("soket kontrol aktif di {}", path.display()));
     loop {
-        let Ok((stream, _)) = listener.accept().await else { continue };
+        let Ok((stream, _)) = listener.accept().await else {
+            continue;
+        };
         let tx = tx.clone();
         tokio::spawn(async move {
             let (read_half, mut write_half) = stream.into_split();
@@ -134,10 +142,19 @@ async fn control_socket_server(path: PathBuf, tx: mpsc::Sender<DaemonEvent>) {
                 let response = match serde_json::from_str::<ControlCommand>(&line) {
                     Ok(command) => {
                         let (reply_tx, reply_rx) = oneshot::channel();
-                        if tx.send(DaemonEvent::Control { command, reply: reply_tx }).await.is_err() {
+                        if tx
+                            .send(DaemonEvent::Control {
+                                command,
+                                reply: reply_tx,
+                            })
+                            .await
+                            .is_err()
+                        {
                             ControlResponse::err("daemon sekarat")
                         } else {
-                            reply_rx.await.unwrap_or_else(|_| ControlResponse::err("daemon tidak menjawab"))
+                            reply_rx
+                                .await
+                                .unwrap_or_else(|_| ControlResponse::err("daemon tidak menjawab"))
                         }
                     }
                     Err(e) => ControlResponse::err(format!("perintah tidak valid: {e}")),
@@ -203,8 +220,7 @@ impl AggregatorState {
         }
         let at = now_ts();
         let (day, day_start) = day_and_start(at);
-        let current_players: HashSet<String> =
-            snapshots.iter().map(|s| s.player.clone()).collect();
+        let current_players: HashSet<String> = snapshots.iter().map(|s| s.player.clone()).collect();
         let gone: Vec<String> = self
             .known_players
             .difference(&current_players)
@@ -229,11 +245,7 @@ impl AggregatorState {
         }
     }
 
-    fn handle_control(
-        &mut self,
-        db: &SharedDb,
-        command: ControlCommand,
-    ) -> ControlResponse {
+    fn handle_control(&mut self, db: &SharedDb, command: ControlCommand) -> ControlResponse {
         let at = now_ts();
         let (day, _) = day_and_start(at);
         let mut out = TrackerOutput::default();
@@ -274,13 +286,19 @@ impl AggregatorState {
                     apps.sort();
                     db.lock().unwrap().set_private_apps(&apps).ok();
                 }
-                ControlResponse::ok_data(format!("{app_id} sekarang privat"), serde_json::json!(apps))
+                ControlResponse::ok_data(
+                    format!("{app_id} sekarang privat"),
+                    serde_json::json!(apps),
+                )
             }
             ControlCommand::PrivateRemove { app_id } => {
                 let mut apps = db.lock().unwrap().private_apps();
                 apps.retain(|a| a != &app_id);
                 db.lock().unwrap().set_private_apps(&apps).ok();
-                ControlResponse::ok_data(format!("{app_id} tidak lagi privat"), serde_json::json!(apps))
+                ControlResponse::ok_data(
+                    format!("{app_id} tidak lagi privat"),
+                    serde_json::json!(apps),
+                )
             }
             ControlCommand::DeleteDay { day: target } => {
                 // Segmen yang sedang terbuka dibuang agar tidak muncul lagi.
@@ -308,9 +326,17 @@ impl AggregatorState {
                     Err(e) => ControlResponse::err(format!("gagal menghapus: {e}")),
                 }
             }
-            ControlCommand::NoteAdd { day: note_day, mood, body } => {
+            ControlCommand::NoteAdd {
+                day: note_day,
+                mood,
+                body,
+            } => {
                 let target_day = note_day.unwrap_or(day.clone());
-                match db.lock().unwrap().add_note(&target_day, mood.as_deref(), &body, at) {
+                match db
+                    .lock()
+                    .unwrap()
+                    .add_note(&target_day, mood.as_deref(), &body, at)
+                {
                     Ok(_) => ControlResponse::ok("jurnal tersimpan"),
                     Err(e) => ControlResponse::err(format!("gagal menyimpan jurnal: {e}")),
                 }
@@ -340,7 +366,10 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
     }
 
     tokio::spawn(event_socket_server(cfg.events_socket.clone(), tx.clone()));
-    tokio::spawn(control_socket_server(cfg.control_socket.clone(), tx.clone()));
+    tokio::spawn(control_socket_server(
+        cfg.control_socket.clone(),
+        tx.clone(),
+    ));
 
     // Poller MPRIS dan watcher login1 pada koneksi bus yang sama.
     let poll_tx = tx.clone();
@@ -374,7 +403,11 @@ pub async fn run(cfg: Config) -> Result<(), Box<dyn std::error::Error + Send + S
         loop {
             timer.tick().await;
             let snapshots = poll_players(&conn).await;
-            if poll_tx.send(DaemonEvent::Snapshots(snapshots)).await.is_err() {
+            if poll_tx
+                .send(DaemonEvent::Snapshots(snapshots))
+                .await
+                .is_err()
+            {
                 break;
             }
         }

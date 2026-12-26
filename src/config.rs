@@ -1,9 +1,5 @@
 //! Konfigurasi daemon dan helper waktu lokal.
 //!
-//! Path mengikuti XDG di Linux: data di `~/.local/share/hariku`,
-//! konfigurasi di `~/.config/hariku`, soket di `$XDG_RUNTIME_DIR`.
-//! Environment variable `HARIKU_DB`, `HARIKU_EVENTS_SOCKET`, dan
-//! `HARIKU_CONTROL_SOCKET` bisa menimpanya, terutama untuk pengujian.
 
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -66,7 +62,6 @@ fn runtime_dir() -> PathBuf {
 impl Config {
     /// Memuat konfigurasi, membaca file TOML opsional bila ada.
     /// File yang tidak valid tidak menggagalkan daemon: nilai default
-    /// dipakai dan peringatan ditulis ke log standar.
     pub fn load() -> Self {
         let data_dir = xdg_data_home().join("hariku");
         let runtime = runtime_dir().join("hariku");
@@ -122,10 +117,12 @@ impl Config {
 
 /// Bagian hari lokal dari sebuah timestamp dan timestamp tengah
 /// malam lokal di awal hari yang sama. Dipakai tracker untuk
-/// memecah segmen tepat di pergantian hari.
 pub fn day_and_start(ts: i64) -> (String, i64) {
     use chrono::TimeZone;
-    let dt = chrono::Local.timestamp_opt(ts, 0).single().unwrap_or_else(|| chrono::Local::now());
+    let dt = chrono::Local
+        .timestamp_opt(ts, 0)
+        .single()
+        .unwrap_or_else(|| chrono::Local::now());
     let day = dt.format("%Y-%m-%d").to_string();
     let start_naive = dt.date_naive().and_hms_opt(0, 0, 0).unwrap_or_default();
     let start = chrono::Local
