@@ -1,0 +1,14 @@
+[Unit]
+Description=Hariku daemon pencatat aktivitas komputer lokal
+Documentation=https://github.com/Great-YUDZZ/Hariku
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hariku daemon
+Restart=on-failure
+RestartSec=5
+# Semua data tetap lokal, daemon tidak membuka jaringan apa pun.
+
+[Install]
+WantedBy=default.target
