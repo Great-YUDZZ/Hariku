@@ -16,6 +16,7 @@ import {
 import {getDaySummary, getMonthSummary, getStatus, sendControl} from './api';
 import {currentMonthString, formatClock, formatDuration, todayString} from './format';
 import type {DaySummary, HarikuStatus, MonthSummary} from './types';
+import logoUrl from './assets/logo.png';
 
 function Tile({
   id,
@@ -161,7 +162,7 @@ export default function App() {
 
   const maxAppSeconds = day?.top_apps[0]?.seconds ?? 0;
   const maxTrackSeconds = day?.top_tracks[0]?.played_seconds ?? 0;
-  const maxOpenedSeconds = day?.opened_apps[0]?.seconds ?? 0;
+  const maxOpenedSeconds = day?.opened_apps?.[0]?.seconds ?? 0;
   const paused = status?.paused ?? false;
   const navItems = [
     ['Hari Ini', 'hari-ini'],
@@ -183,6 +184,7 @@ export default function App() {
   return (
     <main className="mx-auto w-full max-w-[1200px] px-4 pt-5 pb-10 sm:px-6">
       <header className="mb-5 flex flex-wrap items-center gap-3">
+        <img src={logoUrl} alt="" className="h-9 w-9 rounded-xl ring-1 ring-black/10" />
         <h1 className="text-2xl font-bold tracking-tight">Hariku</h1>
         <nav aria-label="Bagian dashboard" className="flex flex-wrap gap-1.5">
           {navItems.map(([label, id]) => (
@@ -318,7 +320,7 @@ export default function App() {
             <p className="text-sm text-black/55">Belum ada fokus aplikasi tercatat. Durasi fokus muncul setelah ekstensi GNOME aktif.</p>
           )}
           <h3 className="mt-1 text-xs font-semibold tracking-wide text-black/55 uppercase">Semua aplikasi yang terbuka</h3>
-          {day && day.opened_apps.length > 0 ? (
+          {day && day.opened_apps && day.opened_apps.length > 0 ? (
             <ul className="flex flex-col gap-3">
               {day.opened_apps.slice(0, 6).map((app) => (
                 <BarRow

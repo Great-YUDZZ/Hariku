@@ -10,6 +10,7 @@ Desainnya bento cerah yang dibuat baru khusus Hariku, bukan memakai design syste
 - Satu tile hero besar untuk total waktu aktif hari ini sebagai titik fokus, sisanya tile pendukung yang lebih kecil.
 - Tidak ada timeline per jam dan tidak ada kategori produktif atau distraksi, sesuai scope produk yang diputuskan di awal.
 - Mode terang adalah mode utama v1. Mode gelap belum dibuat.
+- Logo aplikasi memakai gambar empat kotak bento warna (biru, oranye, hijau, kuning) yang diberikan pengguna. Gambar latar transparan itu dipotong persegi dari bounding box kotaknya, disimpan sebagai ikon Tauri 512x512, dan ditampilkan kecil di header dashboard.
 
 ## Palet warna token
 
