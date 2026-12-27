@@ -1,13 +1,10 @@
 // Helper tampilan format durasi dan jam berbahasa Indonesia.
 
 export function formatDuration(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const d = s % 60;
-  if (h > 0) return `${h}j ${m}m ${d}d`;
-  if (m > 0) return `${m}m ${d}d`;
-  return `${d}d`;
+  const totalMinutes = Math.floor(Math.max(0, totalSeconds) / 60);
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return h > 0 ? `${h}j ${m}m` : `${m}m`;
 }
 
 export function formatClock(ts: number | null): string {

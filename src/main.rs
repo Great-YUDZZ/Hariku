@@ -84,16 +84,14 @@ enum PrivateAction {
 }
 
 fn format_duration(seconds: i64) -> String {
-    let s = seconds.max(0);
-    let h = s / 3600;
-    let m = (s % 3600) / 60;
-    let d = s % 60;
+    // Tampilan hanya jam dan menit, detik dibuang sesuai kebutuhan ringkas.
+    let total_minutes = seconds.max(0) / 60;
+    let h = total_minutes / 60;
+    let m = total_minutes % 60;
     if h > 0 {
-        format!("{h}j {m}m {d}s")
-    } else if m > 0 {
-        format!("{m}m {d}s")
+        format!("{h}j {m}m")
     } else {
-        format!("{d}s")
+        format!("{m}m")
     }
 }
 

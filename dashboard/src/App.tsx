@@ -4,7 +4,6 @@ import {
   Clock,
   Crosshair,
   LayoutGrid,
-  Maximize2,
   Music,
   NotebookPen,
   Pause,
@@ -40,7 +39,8 @@ function Tile({
   return (
     <section
       id={id}
-      onClick={
+      title={onExpand ? 'Klik dua kali untuk memperbesar' : undefined}
+      onDoubleClick={
         onExpand
           ? (e) => {
               if (e.target instanceof Element && e.target.closest('button, input, textarea, select, a')) {
@@ -50,7 +50,7 @@ function Tile({
             }
           : undefined
       }
-      className={`bento-card ${variantClass} flex min-h-0 scroll-mt-24 flex-col gap-4 overflow-hidden rounded-3xl p-[22px] ${onExpand ? 'cursor-pointer' : ''} ${className}`}
+      className={`bento-card ${variantClass} flex min-h-0 scroll-mt-24 flex-col gap-4 overflow-hidden rounded-3xl p-[22px] ${onExpand ? 'cursor-zoom-in' : ''} ${className}`}
     >
       <header className="flex items-center gap-2">
         <span className="rounded-full bg-white/70 p-1.5 text-[#171614] ring-1 ring-black/5">
@@ -58,17 +58,6 @@ function Tile({
         </span>
         <h2 className="font-display text-[15px] font-bold tracking-tight">{title}</h2>
         {headerExtra ? <div className="ms-auto flex items-center gap-2">{headerExtra}</div> : null}
-        {onExpand ? (
-          <button
-            type="button"
-            onClick={onExpand}
-            aria-label={`Perbesar ${title}`}
-            title="Klik untuk detail"
-            className="flex min-h-9 min-w-9 items-center justify-center rounded-full bg-white/70 text-[#171614] ring-1 ring-black/10 transition-transform duration-150 hover:scale-105"
-          >
-            <Maximize2 size={14} aria-hidden />
-          </button>
-        ) : null}
       </header>
       {children}
     </section>
@@ -379,8 +368,8 @@ export default function App() {
             <p className="text-sm font-medium text-black/70">Tidak ada lagu yang sedang tercatat dari player MPRIS mana pun.</p>
           )}
           {day && day.top_tracks.length > 0 ? (
-            <ul className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-              {day.top_tracks.slice(0, 3).map((t) => (
+            <ul className="flex flex-col gap-3">
+              {day.top_tracks.slice(0, 2).map((t) => (
                 <BarRow
                   key={`${t.title}-${t.artist}`}
                   label={t.title}
@@ -412,10 +401,9 @@ export default function App() {
             ) : null
           }
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
           {day && day.top_apps.length > 0 ? (
             <ul className="flex flex-col gap-3">
-              {day.top_apps.slice(0, 3).map((app) => (
+              {day.top_apps.slice(0, 2).map((app) => (
                 <BarRow
                   key={app.app_id}
                   label={app.app_id}
@@ -433,7 +421,7 @@ export default function App() {
           <h3 className="mt-1 text-xs font-bold tracking-wide text-white/85 uppercase">Semua aplikasi yang terbuka</h3>
           {day && day.opened_apps && day.opened_apps.length > 0 ? (
             <ul className="flex flex-col gap-3">
-              {day.opened_apps.slice(0, 3).map((app) => (
+              {day.opened_apps.slice(0, 2).map((app) => (
                 <BarRow
                   key={app.app_id}
                   label={app.app_id}
@@ -448,7 +436,6 @@ export default function App() {
           ) : (
             <p className="text-sm text-white/75">Belum ada aplikasi terbuka yang tercatat pada hari ini.</p>
           )}
-          </div>
         </Tile>
 
         <Tile
@@ -504,9 +491,9 @@ export default function App() {
             </button>
           }
         >
-          {day && day.notes.length > 0 ? (
-            <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
-              {day.notes.map((n, i) => (
+          {!journalEditing && day && day.notes.length > 0 ? (
+            <ul className="flex flex-col gap-2">
+              {day.notes.slice(-2).map((n, i) => (
                 <li key={`${n.created_at}-${i}`} className="rounded-[14px] bg-white/90 p-3 text-sm ring-1 ring-white/70">
                   {n.mood ? (
                     <span className="mr-2 rounded-full bg-[#BE3982] px-2 py-0.5 text-xs font-semibold text-white">{n.mood}</span>
@@ -515,9 +502,9 @@ export default function App() {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : !journalEditing ? (
             <p className="text-sm text-black/55">Belum ada catatan. Tulis satu supaya hari ini punya penanda.</p>
-          )}
+          ) : null}
           {journalEditing ? (
           <form onSubmit={saveNote} className="mt-auto flex flex-col gap-2">
             <label className="text-xs font-medium text-black/60" htmlFor="note-mood">Mood (opsional)</label>
@@ -777,7 +764,7 @@ export default function App() {
         <span>
           Terakhir diperbarui{' '}
           <span className="font-mono tabular-nums">
-            {refreshedAt ? refreshedAt.toLocaleTimeString('id-ID') : '--:--:--'}
+            {refreshedAt ? refreshedAt.toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'}) : '--:--'}
           </span>
         </span>
       </footer>
