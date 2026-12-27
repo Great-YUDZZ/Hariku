@@ -1,11 +1,11 @@
 import {useCallback, useEffect, useState} from 'react';
 import {
+  Activity,
+  AppWindow,
   CalendarDays,
   Clock,
-  Crosshair,
-  LayoutGrid,
+  FolderOpen,
   Music,
-  NotebookPen,
   Pause,
   Play,
   RefreshCw,
@@ -66,11 +66,11 @@ function Tile({
 
 const DETAIL_META = {
   hari: {title: 'Detail Hari Ini', bg: 'bg-[#1161FF]'},
-  berlangsung: {title: 'Detail Sedang Berlangsung', bg: 'bg-[#171614]'},
+  ringkasan: {title: 'Detail Ringkasan', bg: 'bg-[#171614]'},
   musik: {title: 'Detail Musik', bg: 'bg-[#FC542B]'},
-  aplikasi: {title: 'Detail Aplikasi', bg: 'bg-[#7B2FFF]'},
+  proyek: {title: 'Detail Proyek', bg: 'bg-[#7B2FFF]'},
   bulan: {title: 'Detail Bulan Ini', bg: 'bg-[#01C451]'},
-  jurnal: {title: 'Detail Jurnal', bg: 'bg-[#FCBA01]'},
+  terbuka: {title: 'Detail Sedang Terbuka', bg: 'bg-[#FCBA01]'},
 } as const;
 
 type DetailKind = keyof typeof DETAIL_META;
@@ -131,9 +131,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
-  const [mood, setMood] = useState('');
-  const [noteBody, setNoteBody] = useState('');
-  const [journalEditing, setJournalEditing] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<DetailKind | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -195,34 +192,17 @@ export default function App() {
     [load],
   );
 
-  const saveNote = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!noteBody.trim()) return;
-    await control({
-      command: 'note_add',
-      day: selectedDay,
-      mood: mood.trim() ? mood.trim() : null,
-      body: noteBody.trim(),
-    });
-    setNoteBody('');
-    setMood('');
-    setJournalEditing(false);
-  };
-
   const maxAppSeconds = day?.top_apps[0]?.seconds ?? 0;
   const maxTrackSeconds = day?.top_tracks[0]?.played_seconds ?? 0;
   const maxOpenedSeconds = day?.opened_apps?.[0]?.seconds ?? 0;
-  const focusPct =
-    day && day.laptop_on_seconds > 0
-      ? Math.round((day.active_seconds / day.laptop_on_seconds) * 100)
-      : 0;
+  const projectsOverHour = (day?.projects ?? []).filter((p) => p.seconds > 3600);
   const paused = status?.paused ?? false;
   const navItems = [
     ['Hari Ini', 'hari-ini'],
     ['Musik', 'musik'],
-    ['Aplikasi', 'aplikasi'],
+    ['Proyek', 'aplikasi'],
     ['Bulan Ini', 'bulan-ini'],
-    ['Jurnal', 'jurnal'],
+    ['Sedang Terbuka', 'terbuka'],
   ] as const;
 
   if (loading && !day) {
@@ -236,7 +216,7 @@ export default function App() {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-[1200px] flex-col px-4 pt-5 pb-10 sm:px-6 md:h-screen md:overflow-hidden md:pb-4">
       <header className="mb-5 flex flex-wrap items-center gap-3">
-        <img src={logoUrl} alt="" className="h-9 w-9 rounded-xl ring-1 ring-black/10" />
+        <img src={logoUrl} alt="" className="h-9 w-9" />
         <h1 className="font-display text-2xl font-bold tracking-tight">Hariku</h1>
         <nav aria-label="Bagian dashboard" className="flex flex-wrap gap-1.5">
           {navItems.map(([label, id], i) => (
@@ -284,47 +264,43 @@ export default function App() {
           variantClass="vivid-blue"
           className="bento-flex bento-flex--wide bg-[#1161FF] text-white"
           onExpand={() => setSelectedDetail('hari')}
-          headerExtra={
-            <span className="rounded-full bg-white/20 px-2.5 py-1 font-mono text-xs font-bold text-white ring-1 ring-white/40">
-              Fokus {focusPct}%
-            </span>
-          }
         >
-          <p className="font-display text-5xl font-bold tracking-tight tabular-nums md:text-6xl">
-            {formatDuration(day?.active_seconds ?? 0)}
-          </p>
-          <p className="text-sm text-white/85">
-            waktu aktif di aplikasi. Rentang aktif {formatClock(day?.first_active_at ?? null)} sampai {formatClock(day?.last_active_at ?? null)}.
-          </p>
-          <div className="flex h-12 items-end gap-2 rounded-[14px] bg-white/15 px-4 py-3 ring-1 ring-white/35" aria-label="Distribusi aplikasi teratas hari ini">
-            {day && day.top_apps && day.top_apps.length > 0 ? (
-              day.top_apps.slice(0, 10).map((app, i) => (
-                <span
-                  key={app.app_id}
-                  className={`flex-1 rounded-t-md ${i < 2 ? 'bg-white' : 'bg-white/55'}`}
-                  style={{height: `${Math.max(14, Math.round((app.seconds / Math.max(1, maxAppSeconds)) * 100))}%`}}
-                />
+          <ul className="flex flex-col">
+            {day && day.opened_apps && day.opened_apps.length > 0 ? (
+              day.opened_apps.slice(0, 5).map((app) => (
+                <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-white/25 py-2 last:border-b-0">
+                  <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                  <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
+                </li>
               ))
             ) : (
-              <span className="text-xs text-white/70">Belum ada segmen fokus hari ini</span>
+              <li className="py-2 text-sm text-white/75">Belum ada aplikasi terbuka yang tercatat hari ini.</li>
             )}
-          </div>
-          <div className="mt-auto grid grid-cols-3 gap-2">
-            <StatMini label="Laptop menyala" value={formatDuration(day?.laptop_on_seconds ?? 0)} className="bg-white/90 ring-white/60" />
-            <StatMini label="Idle" value={formatDuration(day?.idle_seconds ?? 0)} className="bg-white/90 ring-white/60" />
-            <StatMini label="Segmen fokus" value={String(day?.top_apps?.reduce((a, t) => a + t.segments, 0) ?? 0)} className="bg-white/90 ring-white/60" />
-          </div>
+          </ul>
+          {day && day.opened_apps && day.opened_apps.length > 5 ? (
+            <p className="mt-auto text-xs text-white/70">+{day.opened_apps.length - 5} aplikasi lainnya, double-click untuk semua</p>
+          ) : null}
         </Tile>
 
-        <Tile id="berlangsung" title="Sedang Berlangsung" icon={Crosshair} className="bento-flex bg-white" onExpand={() => setSelectedDetail('berlangsung')}>
-          {status?.current_focus ? (
-            <div className="min-w-0">
-              <p className="truncate text-lg font-semibold">{status.current_focus[0]}</p>
-              <p className="truncate text-sm text-black/55">{status.current_focus[1] ?? 'tanpa judul window'}</p>
+        <Tile id="ringkasan" title="Ringkasan" icon={Activity} className="bento-flex bg-white" onExpand={() => setSelectedDetail('ringkasan')}>
+          <div className="flex flex-col">
+            <div className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2">
+              <span className="text-sm text-black/60">Laptop menyala</span>
+              <span className="font-mono font-bold tabular-nums">{formatDuration(day?.laptop_on_seconds ?? 0)}</span>
             </div>
-          ) : (
-            <p className="text-sm text-black/55">Belum ada fokus yang tercatat. Buka aplikasi apa pun dan tunggu sebentar.</p>
-          )}
+            <div className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2">
+              <span className="text-sm text-black/60">Rentang aktif</span>
+              <span className="font-mono font-bold tabular-nums">{formatClock(day?.first_active_at ?? null)} - {formatClock(day?.last_active_at ?? null)}</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2">
+              <span className="text-sm text-black/60">Idle</span>
+              <span className="font-mono font-bold tabular-nums">{formatDuration(day?.idle_seconds ?? 0)}</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 py-2">
+              <span className="text-sm text-black/60">Total fokus</span>
+              <span className="font-mono font-bold tabular-nums">{formatDuration(day?.active_seconds ?? 0)}</span>
+            </div>
+          </div>
           <div className="mt-auto flex flex-wrap items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${paused ? 'bg-[#F4EFE6] text-[#4A463F] ring-[#E9E2D7]' : 'bg-[#E3F5EB] text-[#115735] ring-[#A8DEC0]'}`}>
               <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-[#187548]'}`} aria-hidden />
@@ -351,26 +327,22 @@ export default function App() {
               <div className="min-w-0">
                 <p className="font-mono text-[11px] font-bold tracking-wide text-[#8F261D] uppercase">Sedang diputar</p>
                 <p className="truncate font-display text-base font-bold">{status.now_playing.title}</p>
-                <p className="truncate text-sm text-black/60">
-                  {status.now_playing.artist} · <span className="font-mono text-xs">{status.now_playing.player}</span>
-                </p>
+                <p className="truncate text-sm text-black/60">{status.now_playing.artist}</p>
               </div>
             </div>
           ) : (
             <p className="text-sm font-medium text-black/70">Tidak ada lagu yang sedang tercatat dari player MPRIS mana pun.</p>
           )}
           {day && day.top_tracks.length > 0 ? (
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col">
               {day.top_tracks.slice(0, 2).map((t) => (
-                <BarRow
-                  key={`${t.title}-${t.artist}`}
-                  label={t.title}
-                  sub={`${t.artist || 'tanpa artis'} · plays ${t.plays} · skip ${t.skips} · replay ${t.replays}`}
-                  seconds={t.played_seconds}
-                  max={maxTrackSeconds}
-                  barClass="bg-[#E0441F]"
-                  insetClass="bg-white/90 ring-white/70"
-                />
+                <li key={`${t.title}-${t.artist}`} className="flex items-baseline justify-between gap-3 border-b border-black/20 py-2 last:border-b-0">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{t.title}</p>
+                    <p className="truncate text-xs text-black/70">{t.artist || 'tanpa artis'}</p>
+                  </div>
+                  <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(t.played_seconds)}</span>
+                </li>
               ))}
             </ul>
           ) : (
@@ -382,51 +354,31 @@ export default function App() {
         <div className="bento-row flex flex-col gap-[18px] md:min-h-0 md:flex-1 md:flex-row">
         <Tile
           id="aplikasi"
-          title="Aplikasi Teratas Hari Ini"
-          icon={LayoutGrid}
+          title="Proyek Hari Ini"
+          icon={FolderOpen}
           variantClass="vivid-violet"
           className="bento-flex bg-[#7B2FFF] text-white"
-          onExpand={() => setSelectedDetail('aplikasi')}
+          onExpand={() => setSelectedDetail('proyek')}
           headerExtra={
-            day && day.top_apps && day.top_apps.length > 0 ? (
-              <span className="font-mono text-xs font-bold text-white/85">{day.top_apps.length} APLIKASI</span>
+            projectsOverHour.length > 0 ? (
+              <span className="font-mono text-xs font-bold text-white/85">{projectsOverHour.length} PROYEK</span>
             ) : null
           }
         >
-          {day && day.top_apps.length > 0 ? (
-            <ul className="flex flex-col gap-3">
-              {day.top_apps.slice(0, 2).map((app) => (
-                <BarRow
-                  key={app.app_id}
-                  label={app.app_id}
-                  sub={app.example_title ?? 'judul privat atau tanpa judul'}
-                  seconds={app.seconds}
-                  max={maxAppSeconds}
-                  barClass="bg-[#6A28E8]"
-                  insetClass="bg-white/90 ring-white/70"
-                />
+          {projectsOverHour.length > 0 ? (
+            <ul className="flex flex-col">
+              {projectsOverHour.slice(0, 3).map((p) => (
+                <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-white/25 py-2 last:border-b-0">
+                  <div className="min-w-0">
+                    <p className="truncate font-display font-bold">{p.folder}</p>
+                    <p className="truncate font-mono text-xs text-white/75">{p.app_id}</p>
+                  </div>
+                  <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(p.seconds)}</span>
+                </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-white/75">Belum ada fokus aplikasi tercatat. Durasi fokus muncul setelah ekstensi GNOME aktif.</p>
-          )}
-          <h3 className="mt-1 text-xs font-bold tracking-wide text-white/85 uppercase">Semua aplikasi yang terbuka</h3>
-          {day && day.opened_apps && day.opened_apps.length > 0 ? (
-            <ul className="flex flex-col gap-3">
-              {day.opened_apps.slice(0, 2).map((app) => (
-                <BarRow
-                  key={app.app_id}
-                  label={app.app_id}
-                  sub={`terbuka ${app.sessions}x, termasuk aplikasi di latar belakang`}
-                  seconds={app.seconds}
-                  max={maxOpenedSeconds}
-                  barClass="bg-[#A483FF]"
-                  insetClass="bg-white/90 ring-white/70"
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-white/75">Belum ada aplikasi terbuka yang tercatat pada hari ini.</p>
+            <p className="text-sm text-white/75">Belum ada proyek yang dibuka lebih dari 1 jam hari ini.</p>
           )}
         </Tile>
 
@@ -466,65 +418,30 @@ export default function App() {
         </Tile>
 
         <Tile
-          id="jurnal"
-          title="Jurnal Hari Ini"
-          icon={NotebookPen}
+          id="terbuka"
+          title="Sedang Terbuka"
+          icon={AppWindow}
           variantClass="vivid-yellow"
           className="bento-flex bento-flex--wide bg-[#FCBA01]"
-          onExpand={() => setSelectedDetail('jurnal')}
-          headerExtra={
-            <button
-              type="button"
-              onClick={() => setJournalEditing((v) => !v)}
-              disabled={busy}
-              className="flex min-h-9 items-center rounded-full bg-white/90 px-3.5 text-xs font-semibold text-[#171614] ring-1 ring-black/15 transition-transform duration-150 hover:scale-[1.03] disabled:opacity-50"
-            >
-              {journalEditing ? 'Tutup' : 'Edit catatan'}
-            </button>
-          }
+          onExpand={() => setSelectedDetail('terbuka')}
         >
-          {!journalEditing && day && day.notes.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {day.notes.slice(-2).map((n, i) => (
-                <li key={`${n.created_at}-${i}`} className="rounded-[14px] bg-white/90 p-3 text-sm ring-1 ring-white/70">
-                  {n.mood ? (
-                    <span className="mr-2 rounded-full bg-[#BE3982] px-2 py-0.5 text-xs font-semibold text-white">{n.mood}</span>
-                  ) : null}
-                  {n.body}
-                </li>
-              ))}
-            </ul>
-          ) : !journalEditing ? (
-            <p className="text-sm text-black/55">Belum ada catatan. Tulis satu supaya hari ini punya penanda.</p>
-          ) : null}
-          {journalEditing ? (
-          <form onSubmit={saveNote} className="mt-auto flex flex-col gap-2">
-            <label className="text-xs font-medium text-black/60" htmlFor="note-mood">Mood (opsional)</label>
-            <input
-              id="note-mood"
-              value={mood}
-              onChange={(e) => setMood(e.target.value)}
-              placeholder="misal senang, lelah, fokus"
-              className="min-h-11 rounded-2xl bg-white px-3 text-sm ring-1 ring-black/10"
-            />
-            <label className="text-xs font-medium text-black/60" htmlFor="note-body">Catatan</label>
-            <textarea
-              id="note-body"
-              value={noteBody}
-              onChange={(e) => setNoteBody(e.target.value)}
-              rows={2}
-              placeholder="Hari ini kubuat apa saja..."
-              className="rounded-2xl bg-white px-3 py-2 text-sm ring-1 ring-black/10"
-            />
-            <button
-              type="submit"
-              disabled={busy || !noteBody.trim()}
-              className="min-h-11 rounded-full bg-[#1D1D1F] px-4 text-sm font-medium text-white transition-transform duration-150 hover:scale-[1.03] disabled:opacity-50"
-            >
-              Simpan jurnal
-            </button>
-          </form>
-          ) : null}
+          {status && status.open_apps && status.open_apps.length > 0 ? (
+            <>
+              <ul className="flex flex-col">
+                {status.open_apps.slice(0, 6).map((app) => (
+                  <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/20 py-2 last:border-b-0">
+                    <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                    <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
+                  </li>
+                ))}
+              </ul>
+              {status.open_apps.length > 6 ? (
+                <p className="mt-auto text-xs font-medium text-black/60">+{status.open_apps.length - 6} lainnya, double-click untuk semua</p>
+              ) : null}
+            </>
+          ) : (
+            <p className="text-sm text-black/60">Belum ada aplikasi yang sedang terbuka.</p>
+          )}
         </Tile>
         </div>
       </div>
@@ -544,11 +461,11 @@ export default function App() {
             <header className="mb-5 flex items-center gap-3">
               <span className={`rounded-xl p-2 text-white ${DETAIL_META[selectedDetail].bg}`}>
                 {selectedDetail === 'hari' && <Clock size={20} aria-hidden />}
-                {selectedDetail === 'berlangsung' && <Crosshair size={20} aria-hidden />}
+                {selectedDetail === 'ringkasan' && <Activity size={20} aria-hidden />}
                 {selectedDetail === 'musik' && <Music size={20} aria-hidden />}
-                {selectedDetail === 'aplikasi' && <LayoutGrid size={20} aria-hidden />}
+                {selectedDetail === 'proyek' && <FolderOpen size={20} aria-hidden />}
                 {selectedDetail === 'bulan' && <CalendarDays size={20} aria-hidden />}
-                {selectedDetail === 'jurnal' && <NotebookPen size={20} aria-hidden />}
+                {selectedDetail === 'terbuka' && <AppWindow size={20} aria-hidden />}
               </span>
               <h2 className="font-display text-xl font-bold tracking-tight">{DETAIL_META[selectedDetail].title}</h2>
               <button
@@ -562,47 +479,34 @@ export default function App() {
             </header>
 
             {selectedDetail === 'hari' && (
-              <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-4">
                 <p className="text-sm text-black/60">
                   Aktif {formatDuration(day?.active_seconds ?? 0)} · laptop menyala {formatDuration(day?.laptop_on_seconds ?? 0)} · idle {formatDuration(day?.idle_seconds ?? 0)} · rentang {formatClock(day?.first_active_at ?? null)} sampai {formatClock(day?.last_active_at ?? null)}
                 </p>
-                <div className="flex flex-col gap-3">
-                  <h3 className="font-display font-bold">Aplikasi teratas</h3>
-                  {day && day.top_apps && day.top_apps.length > 0 ? (
-                    <ul className="flex flex-col gap-3">
-                      {day.top_apps.slice(0, 20).map((app) => (
-                        <BarRow key={app.app_id} label={app.app_id} sub={app.example_title ?? 'judul privat atau tanpa judul'} seconds={app.seconds} max={maxAppSeconds} barClass="bg-[#1161FF]" insetClass="bg-[#F4EFE6] ring-black/10" />
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-black/55">Belum ada fokus aplikasi tercatat.</p>
-                  )}
-                </div>
-                <div className="flex flex-col gap-3">
-                  <h3 className="font-display font-bold">Semua aplikasi yang terbuka</h3>
-                  {day && day.opened_apps && day.opened_apps.length > 0 ? (
-                    <ul className="flex flex-col gap-3">
-                      {day.opened_apps.slice(0, 20).map((app) => (
-                        <BarRow key={app.app_id} label={app.app_id} sub={`terbuka ${app.sessions}x, termasuk aplikasi di latar belakang`} seconds={app.seconds} max={maxOpenedSeconds} barClass="bg-[#A483FF]" insetClass="bg-[#F4EFE6] ring-black/10" />
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-sm text-black/55">Belum ada aplikasi terbuka yang tercatat.</p>
-                  )}
-                </div>
+                <h3 className="font-display font-bold">Semua aplikasi yang terbuka hari ini</h3>
+                {day && day.opened_apps && day.opened_apps.length > 0 ? (
+                  <ul className="flex flex-col">
+                    {day.opened_apps.slice(0, 20).map((app) => (
+                      <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                        <span className="min-w-0 truncate font-medium">{app.app_id}</span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-black/55">Belum ada aplikasi terbuka yang tercatat.</p>
+                )}
               </div>
             )}
 
-            {selectedDetail === 'berlangsung' && (
+            {selectedDetail === 'ringkasan' && (
               <div className="flex flex-col gap-4">
-                {status?.current_focus ? (
-                  <div>
-                    <p className="font-display text-2xl font-bold">{status.current_focus[0]}</p>
-                    <p className="text-sm text-black/60">{status.current_focus[1] ?? 'tanpa judul window'}</p>
-                  </div>
-                ) : (
-                  <p className="text-black/60">Belum ada fokus yang tercatat. Buka aplikasi apa pun dan tunggu sebentar.</p>
-                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <StatMini label="Laptop menyala" value={formatDuration(day?.laptop_on_seconds ?? 0)} className="bg-[#F4EFE6] ring-black/10" />
+                  <StatMini label="Total fokus" value={formatDuration(day?.active_seconds ?? 0)} className="bg-[#F4EFE6] ring-black/10" />
+                  <StatMini label="Idle" value={formatDuration(day?.idle_seconds ?? 0)} className="bg-[#F4EFE6] ring-black/10" />
+                  <StatMini label="Rentang aktif" value={`${formatClock(day?.first_active_at ?? null)} - ${formatClock(day?.last_active_at ?? null)}`} className="bg-[#F4EFE6] ring-black/10" />
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${paused ? 'bg-[#F4EFE6] text-[#4A463F] ring-[#E9E2D7]' : 'bg-[#E3F5EB] text-[#115735] ring-[#A8DEC0]'}`}>
                     <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-[#187548]'}`} aria-hidden />
@@ -612,18 +516,6 @@ export default function App() {
                     {paused ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}
                     {paused ? 'Lanjutkan' : 'Jeda perekaman'}
                   </button>
-                </div>
-                <div>
-                  <h3 className="font-display font-bold">Player MPRIS terbaca</h3>
-                  {status && status.known_players.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {status.known_players.map((p) => (
-                        <span key={p} className="rounded-full bg-[#F4EFE6] px-2.5 py-1 font-mono text-xs ring-1 ring-black/10">{p}</span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-sm text-black/55">Tidak ada player yang sedang terbuka.</p>
-                  )}
                 </div>
               </div>
             )}
@@ -636,7 +528,7 @@ export default function App() {
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] font-bold tracking-wide text-[#8F261D] uppercase">Sedang diputar</p>
                       <p className="truncate font-display text-xl font-bold">{status.now_playing.title}</p>
-                      <p className="truncate text-sm text-black/60">{status.now_playing.artist} · <span className="font-mono text-xs">{status.now_playing.player}</span></p>
+                      <p className="truncate text-sm text-black/60">{status.now_playing.artist}</p>
                     </div>
                   </div>
                 ) : (
@@ -644,9 +536,15 @@ export default function App() {
                 )}
                 <h3 className="font-display font-bold">Musik teratas hari ini</h3>
                 {day && day.top_tracks.length > 0 ? (
-                  <ul className="flex flex-col gap-3">
+                  <ul className="flex flex-col">
                     {day.top_tracks.slice(0, 20).map((t) => (
-                      <BarRow key={`${t.title}-${t.artist}`} label={t.title} sub={`${t.artist || 'tanpa artis'} · plays ${t.plays} · skip ${t.skips} · replay ${t.replays}`} seconds={t.played_seconds} max={maxTrackSeconds} barClass="bg-[#E0441F]" insetClass="bg-[#FFF2EE] ring-[#F0C0B2]" />
+                      <li key={`${t.title}-${t.artist}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{t.title}</p>
+                          <p className="truncate text-xs text-black/55">{t.artist || 'tanpa artis'}</p>
+                        </div>
+                        <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(t.played_seconds)}</span>
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -655,30 +553,42 @@ export default function App() {
               </div>
             )}
 
-            {selectedDetail === 'aplikasi' && (
+            {selectedDetail === 'proyek' && (
               <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-3">
-                  <h3 className="font-display font-bold">Fokus teratas</h3>
-                  {day && day.top_apps && day.top_apps.length > 0 ? (
-                    <ul className="flex flex-col gap-3">
-                      {day.top_apps.slice(0, 20).map((app) => (
-                        <BarRow key={app.app_id} label={app.app_id} sub={app.example_title ?? 'judul privat atau tanpa judul'} seconds={app.seconds} max={maxAppSeconds} barClass="bg-[#6A28E8]" insetClass="bg-[#F4EFE6] ring-black/10" />
+                  <h3 className="font-display font-bold">Lebih dari 1 jam</h3>
+                  {projectsOverHour.length > 0 ? (
+                    <ul className="flex flex-col">
+                      {projectsOverHour.slice(0, 20).map((p) => (
+                        <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                          <div className="min-w-0">
+                            <p className="truncate font-display font-bold">{p.folder}</p>
+                            <p className="truncate font-mono text-xs text-black/55">{p.app_id}</p>
+                          </div>
+                          <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(p.seconds)}</span>
+                        </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-black/55">Belum ada fokus aplikasi tercatat.</p>
+                    <p className="text-sm text-black/55">Belum ada proyek yang dibuka lebih dari 1 jam hari ini.</p>
                   )}
                 </div>
                 <div className="flex flex-col gap-3">
-                  <h3 className="font-display font-bold">Semua aplikasi yang terbuka</h3>
-                  {day && day.opened_apps && day.opened_apps.length > 0 ? (
-                    <ul className="flex flex-col gap-3">
-                      {day.opened_apps.slice(0, 20).map((app) => (
-                        <BarRow key={app.app_id} label={app.app_id} sub={`terbuka ${app.sessions}x, termasuk aplikasi di latar belakang`} seconds={app.seconds} max={maxOpenedSeconds} barClass="bg-[#A483FF]" insetClass="bg-[#F4EFE6] ring-black/10" />
+                  <h3 className="font-display font-bold">Semua proyek hari ini</h3>
+                  {day && day.projects && day.projects.length > 0 ? (
+                    <ul className="flex flex-col">
+                      {day.projects.slice(0, 20).map((p) => (
+                        <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{p.folder}</p>
+                            <p className="truncate font-mono text-xs text-black/55">{p.app_id}</p>
+                          </div>
+                          <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(p.seconds)}</span>
+                        </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-black/55">Belum ada aplikasi terbuka yang tercatat.</p>
+                    <p className="text-sm text-black/55">Belum ada proyek tercatat hari ini.</p>
                   )}
                 </div>
               </div>
@@ -723,27 +633,20 @@ export default function App() {
               </div>
             )}
 
-            {selectedDetail === 'jurnal' && (
+            {selectedDetail === 'terbuka' && (
               <div className="flex flex-col gap-4">
-                {day && day.notes.length > 0 ? (
-                  <ul className="flex flex-col gap-2">
-                    {day.notes.map((n, i) => (
-                      <li key={`${n.created_at}-${i}`} className="rounded-[14px] bg-[#F4EFE6] p-3 text-sm ring-1 ring-black/10">
-                        {n.mood ? <span className="mr-2 rounded-full bg-[#BE3982] px-2 py-0.5 text-xs font-semibold text-white">{n.mood}</span> : null}
-                        {n.body}
+                {status && status.open_apps && status.open_apps.length > 0 ? (
+                  <ul className="flex flex-col">
+                    {status.open_apps.map((app) => (
+                      <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                        <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-black/60">Belum ada catatan pada hari ini.</p>
+                  <p className="text-black/60">Belum ada aplikasi yang sedang terbuka.</p>
                 )}
-                <form onSubmit={saveNote} className="flex flex-col gap-2">
-                  <label className="text-xs font-medium text-black/60" htmlFor="note-mood-modal">Mood (opsional)</label>
-                  <input id="note-mood-modal" value={mood} onChange={(e) => setMood(e.target.value)} placeholder="misal senang, lelah, fokus" className="min-h-11 rounded-2xl bg-[#F4EFE6] px-3 text-sm ring-1 ring-black/10" />
-                  <label className="text-xs font-medium text-black/60" htmlFor="note-body-modal">Catatan</label>
-                  <textarea id="note-body-modal" value={noteBody} onChange={(e) => setNoteBody(e.target.value)} rows={3} placeholder="Hari ini kubuat apa saja..." className="rounded-2xl bg-[#F4EFE6] px-3 py-2 text-sm ring-1 ring-black/10" />
-                  <button type="submit" disabled={busy || !noteBody.trim()} className="min-h-11 rounded-full bg-[#171614] px-4 text-sm font-medium text-white disabled:opacity-50">Simpan jurnal</button>
-                </form>
               </div>
             )}
           </div>
@@ -751,7 +654,6 @@ export default function App() {
       ) : null}
 
       <footer className="mt-5 flex flex-wrap justify-between gap-2 text-xs text-black/50">
-        <span>Hariku mencatat lokal tanpa cloud.</span>
         <span>
           Terakhir diperbarui{' '}
           <span className="font-mono tabular-nums">

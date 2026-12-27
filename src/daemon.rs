@@ -278,6 +278,12 @@ impl AggregatorState {
                         serde_json::json!({"player": id.player, "title": id.title, "artist": id.artist})
                     }),
                     "known_players": self.known_players.iter().collect::<Vec<_>>(),
+                    "open_apps": self
+                        .processes
+                        .open_snapshot(at)
+                        .iter()
+                        .map(|(app, secs)| serde_json::json!({"app_id": app, "seconds": secs}))
+                        .collect::<Vec<_>>(),
                 });
                 ControlResponse::ok_data("status", data)
             }

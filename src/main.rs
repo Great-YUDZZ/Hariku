@@ -136,6 +136,18 @@ fn print_day(day: &DaySummary) {
             );
         }
     }
+    let long_projects: Vec<_> = day.projects.iter().filter(|p| p.seconds > 3600).collect();
+    if !long_projects.is_empty() {
+        println!("\nProyek lebih dari 1 jam:");
+        for p in &long_projects {
+            println!(
+                "  {:<28} {:>12}  ({})",
+                p.folder,
+                format_duration(p.seconds),
+                p.app_id
+            );
+        }
+    }
     if !day.top_tracks.is_empty() {
         println!("\nMusik teratas hari ini:");
         for t in &day.top_tracks {

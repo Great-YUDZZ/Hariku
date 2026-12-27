@@ -422,6 +422,17 @@ impl ProcessTracker {
     pub fn is_open(&self, app_id: &str) -> bool {
         self.open.contains_key(app_id)
     }
+
+    /// Snapshot aplikasi terbuka sekarang beserta durasi terbukanya.
+    pub fn open_snapshot(&self, now: i64) -> Vec<(String, i64)> {
+        let mut out: Vec<(String, i64)> = self
+            .open
+            .iter()
+            .map(|(app, (started_at, _))| (app.clone(), (now - *started_at).max(0)))
+            .collect();
+        out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
 }
 
 // --- Pencatat musik ---
@@ -880,5 +891,19 @@ mod tests {
             .sum();
         assert_eq!(code_secs, 150);
         assert_eq!(brave_secs, 400);
+    }
+
+    #[test]
+    fn snapshot_proses_terbuka_terurut_durasi() {
+        let mut t = ProcessTracker::new();
+        let mut out = TrackerOutput::default();
+        let mut apps: HashSet<String> = HashSet::new();
+        apps.insert("brave-browser".to_string());
+        t.observe(&apps, 100, DAY, 0, &mut out);
+        apps.insert("code".to_string());
+        t.observe(&apps, 200, DAY, 0, &mut out);
+        let snap = t.open_snapshot(400);
+        assert_eq!(snap[0], ("brave-browser".to_string(), 300));
+        assert_eq!(snap[1], ("code".to_string(), 200));
     }
 }

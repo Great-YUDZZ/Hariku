@@ -6,6 +6,7 @@ use crate::models::{
 };
 use rusqlite::{params, Connection};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 
 /// Versi skema saat ini. Migrasi dilakukan bertahap berdasarkan
@@ -449,6 +450,52 @@ impl Db {
         collected
     }
 
+    fn project_totals(&self, day: &str) -> Vec<ProjectTotal> {
+        let mut totals: HashMap<(String, String), i64> = HashMap::new();
+        let rows = (|| -> Result<Vec<(String, String, i64)>, rusqlite::Error> {
+            let mut stmt = self.conn.prepare(
+                "SELECT app_id, window_title, ended_at - started_at
+                 FROM focus_sessions WHERE day = ?1 AND window_title IS NOT NULL",
+            )?;
+            let mapped = stmt.query_map(params![day], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })?;
+            let mut out = Vec::new();
+            for r in mapped {
+                out.push(r?);
+            }
+            Ok(out)
+        })();
+        if let Ok(rows) = rows {
+            for (app_id, title, secs) in rows {
+                if secs <= 0 {
+                    continue;
+                }
+                if let Some(folder) = parse_project_folder(&app_id, &title) {
+                    *totals.entry((folder, app_id)).or_insert(0) += secs;
+                }
+            }
+        }
+        let mut out: Vec<ProjectTotal> = totals
+            .into_iter()
+            .map(|((folder, app_id), seconds)| ProjectTotal {
+                folder,
+                app_id,
+                seconds,
+            })
+            .collect();
+        out.sort_by(|a, b| {
+            b.seconds
+                .cmp(&a.seconds)
+                .then_with(|| a.folder.cmp(&b.folder))
+        });
+        out
+    }
+
     /// Ringkasan satu hari untuk tile dashboard dan CLI `today`.
     pub fn day_summary(&self, day: &str) -> Result<DaySummary, rusqlite::Error> {
         let focus_sql =
@@ -478,6 +525,7 @@ impl Db {
             top_apps: self.top_apps("day = ?1", day),
             top_tracks: self.top_tracks("day = ?1", day),
             opened_apps: self.opened_apps("day = ?1", day),
+            projects: self.project_totals(day),
             notes: self.notes_for_day(day)?,
         })
     }
@@ -608,6 +656,13 @@ pub struct OpenedAppTotal {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct ProjectTotal {
+    pub folder: String,
+    pub app_id: String,
+    pub seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DaySummary {
     pub day: String,
     pub active_seconds: i64,
@@ -618,6 +673,7 @@ pub struct DaySummary {
     pub top_apps: Vec<AppTotal>,
     pub top_tracks: Vec<TrackTotal>,
     pub opened_apps: Vec<OpenedAppTotal>,
+    pub projects: Vec<ProjectTotal>,
     pub notes: Vec<NoteRow>,
 }
 
@@ -633,6 +689,69 @@ pub struct MonthSummary {
     pub opened_apps: Vec<OpenedAppTotal>,
     pub top_artists: Vec<ArtistTotal>,
     pub notes: Vec<NoteRow>,
+}
+
+/// Mengambil nama folder project dari judul window editor.
+pub fn parse_project_folder(app_id: &str, title: &str) -> Option<String> {
+    let app = app_id.to_lowercase();
+    let is_zed = app.contains("zed");
+    let is_code_family = app.contains("antigravity")
+        || app.contains("code")
+        || app.contains("codium")
+        || app.contains("visual studio");
+    if !is_zed && !is_code_family {
+        return None;
+    }
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if is_zed {
+        let base = trimmed.strip_suffix(" - Zed").unwrap_or(trimmed).trim();
+        let mut parts: Vec<&str> = base
+            .split(" · ")
+            .map(|p| p.trim())
+            .filter(|p| !p.is_empty())
+            .collect();
+        if parts.len() < 2 {
+            parts = base
+                .split(" - ")
+                .map(|p| p.trim())
+                .filter(|p| !p.is_empty())
+                .collect();
+        }
+        if parts.len() >= 2 {
+            return Some(parts[parts.len() - 1].to_string());
+        }
+        let only = parts.first()?;
+        if only.contains('.') {
+            return None;
+        }
+        return Some(only.to_string());
+    }
+    let mut parts: Vec<&str> = trimmed
+        .split(" - ")
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .collect();
+    if let Some(last) = parts.last() {
+        let lower = last.to_lowercase();
+        if lower.contains("visual studio code")
+            || lower.contains("antigravity")
+            || lower.contains("codium")
+            || lower == "code"
+        {
+            parts.pop();
+        }
+    }
+    if parts.len() >= 2 {
+        return Some(parts[parts.len() - 1].to_string());
+    }
+    let only = parts.first()?;
+    if only.contains('.') {
+        return None;
+    }
+    Some(only.to_string())
 }
 
 /// Memastikan enum alasan akhir lagu konsisten dengan string di database.
@@ -760,6 +879,63 @@ mod tests {
         assert_eq!(counts.focus, 1);
         assert_eq!(counts.notes, 1);
         assert!(db.day_summary("2026-12-26").unwrap().top_apps.is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn folder_proyek_diekstrak_dari_judul_editor() {
+        assert_eq!(
+            parse_project_folder("antigravity", "main.rs - hariku - Antigravity").as_deref(),
+            Some("hariku")
+        );
+        assert_eq!(
+            parse_project_folder("code", "lib.rs - blog - Visual Studio Code").as_deref(),
+            Some("blog")
+        );
+        assert_eq!(
+            parse_project_folder("zed", "main.rs · hariku - Zed").as_deref(),
+            Some("hariku")
+        );
+        assert_eq!(parse_project_folder("zed", "main.rs - Zed"), None);
+        assert_eq!(
+            parse_project_folder("brave-browser", "Video - hariku - Brave"),
+            None
+        );
+    }
+
+    #[test]
+    fn total_proyek_mengagregasi_judul_editor() {
+        let (db, path) = temp_db();
+        let seg_titled = |app: &str, title: &str, start: i64, end: i64| FocusSegment {
+            app_id: app.to_string(),
+            window_title: Some(title.to_string()),
+            started_at: start,
+            ended_at: end,
+            day: "2026-12-26".to_string(),
+        };
+        db.insert_focus_segment(&seg_titled("zed", "a.rs · hariku - Zed", 0, 3700))
+            .unwrap();
+        db.insert_focus_segment(&seg_titled(
+            "antigravity",
+            "b.rs - hariku - Antigravity",
+            0,
+            200,
+        ))
+        .unwrap();
+        db.insert_focus_segment(&seg_titled(
+            "code",
+            "c.md - blog - Visual Studio Code",
+            0,
+            4000,
+        ))
+        .unwrap();
+        let day = db.day_summary("2026-12-26").unwrap();
+        assert_eq!(day.projects.len(), 3);
+        assert_eq!(day.projects[0].folder, "blog");
+        assert!(day
+            .projects
+            .iter()
+            .any(|p| p.folder == "hariku" && p.app_id == "zed" && p.seconds == 3700));
         let _ = std::fs::remove_file(path);
     }
 }

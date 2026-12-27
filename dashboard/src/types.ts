@@ -12,6 +12,12 @@ export interface OpenedAppTotal {
   sessions: number;
 }
 
+export interface ProjectTotal {
+  folder: string;
+  app_id: string;
+  seconds: number;
+}
+
 export interface TrackTotal {
   title: string;
   artist: string;
@@ -45,6 +51,7 @@ export interface DaySummary {
   top_apps: AppTotal[];
   top_tracks: TrackTotal[];
   opened_apps: OpenedAppTotal[];
+  projects: ProjectTotal[];
   notes: NoteRow[];
 }
 
@@ -73,6 +80,7 @@ export interface HarikuStatus {
   current_focus: [string, string | null] | null;
   now_playing: NowPlaying | null;
   known_players: string[];
+  open_apps?: {app_id: string; seconds: number}[];
 }
 
 export interface ControlResponse {
