@@ -12,9 +12,65 @@
   }
 }
 
+.bento-flex {
+  flex: 1 1 0%;
+  min-width: 0;
+  transition: flex-grow 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bento-flex--wide {
+  flex-grow: 1.78;
+}
+
+.bento-row:hover .bento-flex {
+  flex-grow: 1;
+}
+
+.bento-row .bento-flex:hover,
+.bento-row .bento-flex:focus-within {
+  flex-grow: 1.78;
+}
+
+.vivid-blue {
+  --bento-border: #0B4CD6;
+  --bento-hover-border: #08379E;
+}
+
+.vivid-red {
+  --bento-border: #E0441F;
+  --bento-hover-border: #B92F12;
+}
+
+.vivid-violet {
+  --bento-border: #6A28E8;
+  --bento-hover-border: #4C14B8;
+}
+
+.vivid-green {
+  --bento-border: #00A344;
+  --bento-hover-border: #007A33;
+}
+
+.vivid-yellow {
+  --bento-border: #E09E00;
+  --bento-hover-border: #A87400;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+  .bento-flex {
+    transition: none;
+  }
+  .bento-row .bento-flex {
+    flex-grow: 1 !important;
+  }
+  .bento-row .bento-flex:hover {
+    flex-grow: 1 !important;
+  }
+  .bento-row .bento-flex--wide {
+    flex-grow: 1.78 !important;
   }
 }
