@@ -9,8 +9,6 @@ import {
   Pause,
   Play,
   RefreshCw,
-  ShieldCheck,
-  Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import {getDaySummary, getMonthSummary, getStatus, sendControl} from './api';
@@ -23,24 +21,29 @@ function Tile({
   title,
   icon: Icon,
   className = '',
+  variantClass = '',
+  headerExtra,
   children,
 }: {
   id: string;
   title: string;
   icon: LucideIcon;
   className?: string;
+  variantClass?: string;
+  headerExtra?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <section
       id={id}
-      className={`flex scroll-mt-24 flex-col gap-4 rounded-3xl p-5 shadow-[0_4px_16px_rgba(29,29,31,0.06)] ring-1 ring-black/5 ${className}`}
+      className={`bento-card ${variantClass} flex scroll-mt-24 flex-col gap-4 rounded-3xl p-[22px] ${className}`}
     >
       <header className="flex items-center gap-2">
         <span className="rounded-full bg-white/70 p-1.5 ring-1 ring-black/5">
           <Icon size={16} aria-hidden />
         </span>
-        <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
+        <h2 className="font-display text-[15px] font-bold tracking-tight">{title}</h2>
+        {headerExtra ? <div className="ms-auto">{headerExtra}</div> : null}
       </header>
       {children}
     </section>
@@ -53,16 +56,18 @@ function BarRow({
   seconds,
   max,
   barClass,
+  insetClass = 'bg-white/70 ring-black/5',
 }: {
   label: string;
   sub?: string;
   seconds: number;
   max: number;
   barClass: string;
+  insetClass?: string;
 }) {
   const pct = max > 0 ? Math.min(100, (seconds / max) * 100) : 0;
   return (
-    <li>
+    <li className={`rounded-[14px] p-3 ring-1 ${insetClass}`}>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-sm font-medium">{label}</span>
         <span className="shrink-0 font-mono text-sm tabular-nums">{formatDuration(seconds)}</span>
@@ -75,11 +80,19 @@ function BarRow({
   );
 }
 
-function StatMini({label, value}: {label: string; value: string}) {
+function StatMini({
+  label,
+  value,
+  className = 'bg-white/60 ring-black/5',
+}: {
+  label: string;
+  value: string;
+  className?: string;
+}) {
   return (
-    <div className="rounded-2xl bg-white/60 p-3 ring-1 ring-black/5">
-      <p className="text-[11px] font-medium tracking-wide text-black/55 uppercase">{label}</p>
-      <p className="mt-0.5 font-mono text-base font-bold tabular-nums">{value}</p>
+    <div className={`rounded-[14px] p-3 ring-1 ${className}`}>
+      <p className="text-[11px] font-semibold tracking-wide text-black/55 uppercase">{label}</p>
+      <p className="mt-0.5 font-display text-xl font-bold tabular-nums">{value}</p>
     </div>
   );
 }
@@ -95,7 +108,7 @@ export default function App() {
   const [refreshedAt, setRefreshedAt] = useState<Date | null>(null);
   const [mood, setMood] = useState('');
   const [noteBody, setNoteBody] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [journalEditing, setJournalEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(
@@ -158,11 +171,16 @@ export default function App() {
     });
     setNoteBody('');
     setMood('');
+    setJournalEditing(false);
   };
 
   const maxAppSeconds = day?.top_apps[0]?.seconds ?? 0;
   const maxTrackSeconds = day?.top_tracks[0]?.played_seconds ?? 0;
   const maxOpenedSeconds = day?.opened_apps?.[0]?.seconds ?? 0;
+  const focusPct =
+    day && day.laptop_on_seconds > 0
+      ? Math.round((day.active_seconds / day.laptop_on_seconds) * 100)
+      : 0;
   const paused = status?.paused ?? false;
   const navItems = [
     ['Hari Ini', 'hari-ini'],
@@ -170,7 +188,6 @@ export default function App() {
     ['Aplikasi', 'aplikasi'],
     ['Bulan Ini', 'bulan-ini'],
     ['Jurnal', 'jurnal'],
-    ['Privasi', 'privasi'],
   ] as const;
 
   if (loading && !day) {
@@ -185,13 +202,13 @@ export default function App() {
     <main className="mx-auto w-full max-w-[1200px] px-4 pt-5 pb-10 sm:px-6">
       <header className="mb-5 flex flex-wrap items-center gap-3">
         <img src={logoUrl} alt="" className="h-9 w-9 rounded-xl ring-1 ring-black/10" />
-        <h1 className="text-2xl font-bold tracking-tight">Hariku</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Hariku</h1>
         <nav aria-label="Bagian dashboard" className="flex flex-wrap gap-1.5">
-          {navItems.map(([label, id]) => (
+          {navItems.map(([label, id], i) => (
             <a
               key={id}
               href={`#${id}`}
-              className="flex min-h-9 items-center rounded-full bg-white px-3 text-sm ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03]"
+              className={`flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium ring-1 transition-transform duration-150 hover:scale-[1.03] ${i === 0 ? 'bg-[#171614] text-white ring-[#171614]' : 'bg-white ring-black/10'}`}
             >
               {label}
             </a>
@@ -231,18 +248,42 @@ export default function App() {
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Tile id="hari-ini" title={`Hari Ini, ${selectedDay}`} icon={Clock} className="bg-[#FFD66B] xl:col-span-2 xl:row-span-2">
-          <p className="font-mono text-5xl font-bold tracking-tight tabular-nums md:text-6xl">
+      <div className="grid gap-[18px] md:grid-cols-2 xl:grid-cols-4">
+        <Tile
+          id="hari-ini"
+          title={`Hari Ini, ${selectedDay}`}
+          icon={Clock}
+          variantClass="bento-card--butter"
+          className="bg-[#FFE382] xl:col-span-2 xl:row-span-2"
+          headerExtra={
+            <span className="rounded-full bg-[#FFF2C2] px-2.5 py-1 font-mono text-xs font-bold text-[#6E4F00] ring-1 ring-[#E8C95E]">
+              Fokus {focusPct}%
+            </span>
+          }
+        >
+          <p className="font-display text-6xl font-bold tracking-tight tabular-nums md:text-7xl">
             {formatDuration(day?.active_seconds ?? 0)}
           </p>
           <p className="text-sm text-black/65">
             waktu aktif di aplikasi. Rentang aktif {formatClock(day?.first_active_at ?? null)} sampai {formatClock(day?.last_active_at ?? null)}.
           </p>
+          <div className="flex h-16 items-end gap-2 rounded-[14px] bg-[#FFF2C2] px-4 py-3 ring-1 ring-[#E8C95E]/70" aria-label="Distribusi aplikasi teratas hari ini">
+            {day && day.top_apps && day.top_apps.length > 0 ? (
+              day.top_apps.slice(0, 10).map((app, i) => (
+                <span
+                  key={app.app_id}
+                  className={`flex-1 rounded-t-md ${i < 2 ? 'bg-[#C98D00]' : 'bg-[#E8C95E]'}`}
+                  style={{height: `${Math.max(14, Math.round((app.seconds / Math.max(1, maxAppSeconds)) * 100))}%`}}
+                />
+              ))
+            ) : (
+              <span className="text-xs text-black/45">Belum ada segmen fokus hari ini</span>
+            )}
+          </div>
           <div className="mt-auto grid grid-cols-3 gap-2">
-            <StatMini label="Laptop menyala" value={formatDuration(day?.laptop_on_seconds ?? 0)} />
-            <StatMini label="Idle" value={formatDuration(day?.idle_seconds ?? 0)} />
-            <StatMini label="Segmen fokus" value={String(day?.top_apps.reduce((a, t) => a + t.segments, 0) ?? 0)} />
+            <StatMini label="Laptop menyala" value={formatDuration(day?.laptop_on_seconds ?? 0)} className="bg-[#FFF2C2] ring-[#E8C95E]/70" />
+            <StatMini label="Idle" value={formatDuration(day?.idle_seconds ?? 0)} className="bg-[#FFF2C2] ring-[#E8C95E]/70" />
+            <StatMini label="Segmen fokus" value={String(day?.top_apps?.reduce((a, t) => a + t.segments, 0) ?? 0)} className="bg-[#FFF2C2] ring-[#E8C95E]/70" />
           </div>
         </Tile>
 
@@ -256,8 +297,8 @@ export default function App() {
             <p className="text-sm text-black/55">Belum ada fokus yang tercatat. Buka aplikasi apa pun dan tunggu sebentar.</p>
           )}
           <div className="mt-auto flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-black/5 px-3 py-1.5 text-xs font-medium ring-1 ring-black/5">
-              <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-green-500'}`} aria-hidden />
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${paused ? 'bg-[#F4EFE6] text-[#4A463F] ring-[#E9E2D7]' : 'bg-[#E3F5EB] text-[#115735] ring-[#A8DEC0]'}`}>
+              <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-[#187548]'}`} aria-hidden />
               {paused ? 'Perekaman dijeda' : 'Merekam'}
             </span>
             <button
@@ -272,14 +313,19 @@ export default function App() {
           </div>
         </Tile>
 
-        <Tile id="musik" title="Musik" icon={Music} className="bg-[#FFE0D6] xl:col-span-2">
+        <Tile id="musik" title="Musik" icon={Music} variantClass="bento-card--peach" className="bg-[#FFE2D9] xl:col-span-2">
           {status?.now_playing ? (
-            <div className="rounded-2xl bg-white/70 p-3 ring-1 ring-black/5">
-              <p className="text-[11px] font-medium tracking-wide text-black/55 uppercase">Sedang diputar</p>
-              <p className="truncate font-semibold">{status.now_playing.title}</p>
-              <p className="truncate text-sm text-black/60">
-                {status.now_playing.artist} · <span className="font-mono">{status.now_playing.player}</span>
-              </p>
+            <div className="flex items-center gap-3 rounded-[14px] bg-[#FFF2EE] p-3 ring-1 ring-[#F0C0B2]">
+              <span className="shrink-0 rounded-xl bg-[#D4483B] p-2.5 text-white">
+                <Music size={20} aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] font-bold tracking-wide text-[#8F261D] uppercase">Sedang diputar</p>
+                <p className="truncate font-display text-base font-bold">{status.now_playing.title}</p>
+                <p className="truncate text-sm text-black/60">
+                  {status.now_playing.artist} · <span className="font-mono text-xs">{status.now_playing.player}</span>
+                </p>
+              </div>
             </div>
           ) : (
             <p className="text-sm text-black/55">Tidak ada lagu yang sedang tercatat dari player MPRIS mana pun.</p>
@@ -293,7 +339,8 @@ export default function App() {
                   sub={`${t.artist || 'tanpa artis'} · plays ${t.plays} · skip ${t.skips} · replay ${t.replays}`}
                   seconds={t.played_seconds}
                   max={maxTrackSeconds}
-                  barClass="bg-[#FF5A4E]"
+                  barClass="bg-[#D4483B]"
+                  insetClass="bg-[#FFF2EE] ring-[#F0C0B2]"
                 />
               ))}
             </ul>
@@ -302,7 +349,18 @@ export default function App() {
           )}
         </Tile>
 
-        <Tile id="aplikasi" title="Aplikasi Teratas Hari Ini" icon={LayoutGrid} className="bg-[#DBEAFE] xl:col-span-2">
+        <Tile
+          id="aplikasi"
+          title="Aplikasi Teratas Hari Ini"
+          icon={LayoutGrid}
+          variantClass="bento-card--sky"
+          className="bg-[#DCEBFF] xl:col-span-2"
+          headerExtra={
+            day && day.top_apps && day.top_apps.length > 0 ? (
+              <span className="font-mono text-xs font-bold text-[#18467D]">{day.top_apps.length} APLIKASI</span>
+            ) : null
+          }
+        >
           {day && day.top_apps.length > 0 ? (
             <ul className="flex flex-col gap-3">
               {day.top_apps.slice(0, 6).map((app) => (
@@ -312,7 +370,8 @@ export default function App() {
                   sub={app.example_title ?? 'judul privat atau tanpa judul'}
                   seconds={app.seconds}
                   max={maxAppSeconds}
-                  barClass="bg-[#2563EB]"
+                  barClass="bg-[#2A6BC4]"
+                  insetClass="bg-[#EEF5FF] ring-[#B4D0F2]"
                 />
               ))}
             </ul>
@@ -329,7 +388,8 @@ export default function App() {
                   sub={`terbuka ${app.sessions}x, termasuk aplikasi di latar belakang`}
                   seconds={app.seconds}
                   max={maxOpenedSeconds}
-                  barClass="bg-[#0EA5E9]"
+                  barClass="bg-[#5D97DE]"
+                  insetClass="bg-[#EEF5FF] ring-[#B4D0F2]"
                 />
               ))}
             </ul>
@@ -338,12 +398,23 @@ export default function App() {
           )}
         </Tile>
 
-        <Tile id="bulan-ini" title={`Bulan Ini, ${selectedMonth}`} icon={CalendarDays} className="bg-[#D9F7E8] xl:col-span-2">
+        <Tile
+          id="bulan-ini"
+          title={`Bulan Ini, ${selectedMonth}`}
+          icon={CalendarDays}
+          variantClass="bento-card--mint"
+          className="bg-[#D7F2E2] xl:col-span-2"
+          headerExtra={
+            month ? (
+              <span className="font-mono text-xs font-bold text-[#115735]">{month.active_days} HARI AKTIF</span>
+            ) : null
+          }
+        >
           <div className="grid grid-cols-2 gap-2">
-            <StatMini label="Total aktif" value={formatDuration(month?.focus_seconds ?? 0)} />
-            <StatMini label="Musik didengar" value={formatDuration(month?.music_seconds ?? 0)} />
-            <StatMini label="Laptop menyala" value={formatDuration(month?.laptop_on_seconds ?? 0)} />
-            <StatMini label="Hari aktif" value={`${month?.active_days ?? 0} hari`} />
+            <StatMini label="Total aktif" value={formatDuration(month?.focus_seconds ?? 0)} className="bg-[#EDFAF2] ring-[#A8DEC0]/80" />
+            <StatMini label="Musik didengar" value={formatDuration(month?.music_seconds ?? 0)} className="bg-[#EDFAF2] ring-[#A8DEC0]/80" />
+            <StatMini label="Laptop menyala" value={formatDuration(month?.laptop_on_seconds ?? 0)} className="bg-[#EDFAF2] ring-[#A8DEC0]/80" />
+            <StatMini label="Hari aktif" value={`${month?.active_days ?? 0} hari`} className="bg-[#EDFAF2] ring-[#A8DEC0]/80" />
           </div>
           <div className="text-sm">
             <p className="truncate">
@@ -361,13 +432,29 @@ export default function App() {
           </div>
         </Tile>
 
-        <Tile id="jurnal" title="Jurnal Hari Ini" icon={NotebookPen} className="bg-[#FFE3F1] xl:col-span-2">
+        <Tile
+          id="jurnal"
+          title="Jurnal Hari Ini"
+          icon={NotebookPen}
+          variantClass="bento-card--blossom"
+          className="bg-[#FBE1F0] xl:col-span-4"
+          headerExtra={
+            <button
+              type="button"
+              onClick={() => setJournalEditing((v) => !v)}
+              disabled={busy}
+              className="flex min-h-9 items-center rounded-full bg-white/80 px-3.5 text-xs font-semibold text-[#7E1F55] ring-1 ring-[#E8B8D4] transition-transform duration-150 hover:scale-[1.03] disabled:opacity-50"
+            >
+              {journalEditing ? 'Tutup' : 'Edit catatan'}
+            </button>
+          }
+        >
           {day && day.notes.length > 0 ? (
             <ul className="flex flex-col gap-2">
               {day.notes.map((n, i) => (
-                <li key={`${n.created_at}-${i}`} className="rounded-2xl bg-white/70 p-3 text-sm ring-1 ring-black/5">
+                <li key={`${n.created_at}-${i}`} className="rounded-[14px] bg-[#FDF2F8] p-3 text-sm ring-1 ring-[#E8B8D4]/70">
                   {n.mood ? (
-                    <span className="mr-2 rounded-full bg-[#FF8FB5] px-2 py-0.5 text-xs font-semibold text-white">{n.mood}</span>
+                    <span className="mr-2 rounded-full bg-[#BE3982] px-2 py-0.5 text-xs font-semibold text-white">{n.mood}</span>
                   ) : null}
                   {n.body}
                 </li>
@@ -376,6 +463,7 @@ export default function App() {
           ) : (
             <p className="text-sm text-black/55">Belum ada catatan. Tulis satu supaya hari ini punya penanda.</p>
           )}
+          {journalEditing ? (
           <form onSubmit={saveNote} className="mt-auto flex flex-col gap-2">
             <label className="text-xs font-medium text-black/60" htmlFor="note-mood">Mood (opsional)</label>
             <input
@@ -402,73 +490,9 @@ export default function App() {
               Simpan jurnal
             </button>
           </form>
+          ) : null}
         </Tile>
 
-        <Tile id="privasi" title="Privasi dan Data" icon={ShieldCheck} className="bg-[#E9E4FF] xl:col-span-4">
-          <div className="flex flex-wrap items-start gap-x-8 gap-y-3 text-sm">
-            <div>
-              <p className="font-medium">Aplikasi privat (judul window tidak disimpan)</p>
-              {status && status.private_apps.length > 0 ? (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {status.private_apps.map((app) => (
-                    <span key={app} className="rounded-full bg-white/80 px-2.5 py-1 font-mono text-xs ring-1 ring-black/5">{app}</span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-1 text-black/55">Belum ada. Kelola lewat terminal: hariku private add APP_ID</p>
-              )}
-            </div>
-            <div>
-              <p className="font-medium">Player MPRIS terbaca</p>
-              {status && status.known_players.length > 0 ? (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {status.known_players.map((p) => (
-                    <span key={p} className="rounded-full bg-white/80 px-2.5 py-1 font-mono text-xs ring-1 ring-black/5">{p}</span>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-1 text-black/55">Tidak ada player yang sedang terbuka.</p>
-              )}
-            </div>
-            <p className="max-w-sm text-black/60">
-              Semua data tersimpan lokal di SQLite pada mesin ini, tanpa cloud dan tanpa merekam isi ketikan.
-            </p>
-          </div>
-          <div className="mt-auto flex flex-wrap items-center gap-2">
-            {!confirmDelete ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
-                className="flex min-h-11 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-medium text-red-700 ring-1 ring-red-300 transition-transform duration-150 hover:scale-[1.03] disabled:opacity-50"
-              >
-                <Trash2 size={15} aria-hidden /> Hapus data {selectedDay}
-              </button>
-            ) : (
-              <>
-                <span className="text-sm font-medium">Yakin hapus permanen data {selectedDay}, termasuk jurnal hari itu?</span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    await control({command: 'delete_day', day: selectedDay});
-                    setConfirmDelete(false);
-                  }}
-                  className="min-h-11 rounded-full bg-red-600 px-4 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  Ya, hapus permanen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-11 rounded-full bg-white px-4 text-sm font-medium ring-1 ring-black/10"
-                >
-                  Batal
-                </button>
-              </>
-            )}
-          </div>
-        </Tile>
       </div>
 
       <footer className="mt-5 flex flex-wrap justify-between gap-2 text-xs text-black/50">

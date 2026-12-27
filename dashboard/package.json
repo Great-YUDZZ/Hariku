@@ -10,7 +10,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource-variable/space-grotesk": "^5.2.0",
+    "@fontsource-variable/outfit": "^5.2.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
     "@fontsource/space-mono": "^5.2.0",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.469.0",

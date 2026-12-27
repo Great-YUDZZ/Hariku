@@ -4,34 +4,36 @@ Dashboard adalah aplikasi desktop Tauri v2 dengan frontend React 19, TypeScript,
 
 ## Arah desain
 
-Desainnya bento cerah yang dibuat baru khusus Hariku, bukan memakai design system yang sudah ada. Prinsipnya:
+Desainnya mengikuti desain Figma yang diberikan pengguna untuk Hariku, yang juga terekspor lokal sebagai Hariku Bento Design System. Link proto Figma sendiri tidak bisa dibuka alat otomatis (diblokir 403 dan timeout di browser), sehingga acuan visual yang dipakai adalah render ekspor lokal tersebut. Prinsipnya:
 
 - Canvas cream terang dengan tile-tile pastel cerah per domain dan teks ink gelap. Warna menjadi penanda domain, bukan gradien dekoratif.
 - Satu tile hero besar untuk total waktu aktif hari ini sebagai titik fokus, sisanya tile pendukung yang lebih kecil.
 - Tidak ada timeline per jam dan tidak ada kategori produktif atau distraksi, sesuai scope produk yang diputuskan di awal.
 - Mode terang adalah mode utama v1. Mode gelap belum dibuat.
 - Logo aplikasi memakai gambar empat kotak bento warna (biru, oranye, hijau, kuning) yang diberikan pengguna. Gambar latar transparan itu dipotong persegi dari bounding box kotaknya, disimpan sebagai ikon Tauri 512x512, dan ditampilkan kecil di header dashboard.
+- Setiap kartu memakai efek hover expansion dari DS: membesar halus `scale(1.032)` dan terangkat `-6px` dengan border pastel yang lebih tegas, kembali ke `scale(1)` saat tidak di-hover, dan dimatikan pada reduced-motion.
+- Card Privasi dan Data sengaja dihilangkan dari dashboard atas permintaan pengguna. Fitur privat, pause, dan hapus data tetap ada di CLI dan backend, hanya tampilannya di dashboard yang dihapus.
 
 ## Palet warna token
 
 | Token | Nilai | Dipakai untuk |
 | --- | --- | --- |
-| canvas | `#FFF7ED` | latar halaman |
-| ink | `#1D1D1F` | teks utama dan tombol utama |
-| tile hari ini | `#FFD66B` | hero total aktif, aksen amber |
+| canvas | `#FBF7F0` | latar halaman |
+| ink | `#171614` | teks utama dan tombol utama |
+| tile hari ini | `#FFE382` | hero total aktif, inset `#FFF2C2`, bar `#C98D00` |
 | tile berlangsung | `#FFFFFF` | fokus kini dan kontrol pause |
-| tile musik | `#FFE0D6` | now playing dan lagu teratas, aksen coral `#FF5A4E` |
-| tile aplikasi | `#DBEAFE` | aplikasi teratas, aksen biru `#2563EB` |
-| tile bulan ini | `#D9F7E8` | ringkasan bulanan |
-| tile jurnal | `#FFE3F1` | catatan dan mood, chip mood `#FF8FB5` |
-| tile privasi | `#E9E4FF` | daftar privat, player terbaca, hapus data |
+| tile musik | `#FFE2D9` | now playing dan lagu teratas, inset `#FFF2EE`, bar `#D4483B` |
+| tile aplikasi | `#DCEBFF` | aplikasi teratas dan aplikasi terbuka, inset `#EEF5FF`, bar `#2A6BC4` |
+| tile bulan ini | `#D7F2E2` | ringkasan bulanan, inset `#EDFAF2` |
+| tile jurnal | `#FBE1F0` | catatan dan mood, inset `#FDF2F8`, chip mood `#BE3982` |
 
 Teks selalu ink gelap di atas pastel, sehingga kontrasnya tetap terbaca. Batang durasi memakai warna vivid per tile, tetapi artefak visualnya hanya lebar batang, bukan satu-satunya pembawa informasi karena setiap baris tetap punya label teks dan angka durasi mono.
 
 ## Tipografi
 
-- Space Grotesk (variable, self-hosted lewat fontsource) untuk judul dan seluruh teks UI.
-- Space Mono (400 dan 700, self-hosted) khusus untuk durasi, jam, tanggal, dan angka hitung, supaya lebar angka stabil dan tidak melompat saat berubah.
+- Outfit (variable, self-hosted lewat fontsource) untuk judul tile, angka besar, dan teks yang menonjol.
+- Plus Jakarta Sans (variable, self-hosted) untuk teks isi dan seluruh UI.
+- Space Mono (400 dan 700, self-hosted) khusus untuk durasi di ujung baris, chip dan label kecil, jam, dan tanggal, supaya lebar angka stabil dan tidak melompat saat berubah.
 - Ikon adalah SVG dari lucide-react. Tidak ada emoji sebagai ikon.
 - Semua target sentuh utama minimal setinggi 44px, dan animasi hover dimatikan pada `prefers-reduced-motion`.
 
@@ -42,10 +44,9 @@ Teks selalu ink gelap di atas pastel, sehingga kontrasnya tetap terbaca. Batang 
 | Hari Ini | total aktif besar, rentang jam aktif, laptop menyala, idle, jumlah segmen | `get_day_summary` |
 | Sedang Berlangsung | aplikasi dan judul fokus kini, status merekam atau dijeda, tombol jeda dan lanjutkan | `get_status` dan `control` |
 | Musik | now playing, lagu teratas hari ini dengan plays, skip, replay | `get_status` dan `get_day_summary` |
-| Aplikasi Teratas Hari Ini | batang durasi per aplikasi dan contoh konteks judul | `get_day_summary` |
+| Aplikasi Teratas Hari Ini | batang durasi fokus per aplikasi, konteks judul, dan semua aplikasi yang terbuka termasuk latar belakang | `get_day_summary` |
 | Bulan Ini | total aktif, musik didengar, laptop menyala, hari aktif, lagu, artis, dan aplikasi terlaris | `get_month_summary` |
-| Jurnal Hari Ini | daftar jurnal hari terpilih dan formulir tambah jurnal | `get_day_summary` dan `control.note_add` |
-| Privasi dan Data | daftar aplikasi privat, player MPRIS terbaca, hapus data satu hari dengan konfirmasi | `get_status` dan `control.delete_day` |
+| Jurnal Hari Ini | daftar jurnal hari terpilih, dengan formulir tambah jurnal di balik tombol Edit catatan | `get_day_summary` dan `control.note_add` |
 
 Pemilih tanggal dan bulan ada di header. Dashboard memuat ulang datanya tiap lima belas detik secara senyap, tetapi perekaman tidak bergantung pada dashboard sama sekali. Menutup dashboard tidak menghentikan daemon.
 
