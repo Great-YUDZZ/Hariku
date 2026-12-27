@@ -16,6 +16,7 @@ Desainnya mengikuti desain Figma yang diberikan pengguna untuk Hariku, yang juga
 - Layout desktop dibuat pas setinggi jendela tanpa perlu scroll halaman dan tanpa scroll di dalam card. Baris atas dan bawah berbagi tinggi viewport, dan card yang datanya banyak hanya menampilkan data secukupnya, maksimal dua baris ringkas.
 - Card diperbesar dengan double-click untuk membuka satu card besar di tengah layar berisi informasi yang lebih lengkap dan jelas. Modal tertutup lewat tombol X, klik backdrop, atau tombol Escape. Klik tunggal tidak membuka apa pun.
 - Semua durasi ditampilkan dalam jam dan menit saja tanpa detik, baik di dashboard maupun CLI.
+- Tanggal hanya ditampilkan di satu tempat, yaitu judul card Hari Ini. Header hanya punya satu pemilih tanggal yang juga menentukan bulan pada card Bulan Ini, judul card lain tidak memuat tanggal atau bulan teks.
 - Animasi hover melebar memakai transisi flex-grow 750ms, digabung dengan transisi transform dan bayangan kartu agar tidak saling menimpa.
 
 ## Palet warna token

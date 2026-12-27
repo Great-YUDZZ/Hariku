@@ -24,3 +24,13 @@ export function todayString(): string {
 export function currentMonthString(): string {
   return todayString().slice(0, 7);
 }
+
+export function formatLongDate(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  if (!y || !m || !d) return day;
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
