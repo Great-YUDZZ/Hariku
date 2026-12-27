@@ -13,6 +13,8 @@ Desainnya mengikuti desain Figma yang diberikan pengguna untuk Hariku, yang juga
 - Logo aplikasi memakai gambar empat kotak bento warna (biru, oranye, hijau, kuning) yang diberikan pengguna. Gambar latar transparan itu dipotong persegi dari bounding box kotaknya, disimpan sebagai ikon Tauri 512x512, dan ditampilkan kecil di header dashboard.
 - Setiap kartu memakai efek hover expansion dari DS: membesar halus `scale(1.032)` dan terangkat `-6px` dengan border pastel yang lebih tegas, kembali ke `scale(1)` saat tidak di-hover, dan dimatikan pada reduced-motion.
 - Card Privasi dan Data sengaja dihilangkan dari dashboard atas permintaan pengguna. Fitur privat, pause, dan hapus data tetap ada di CLI dan backend, hanya tampilannya di dashboard yang dihapus.
+- Layout desktop dibuat pas setinggi jendela tanpa perlu scroll halaman. Baris atas dan bawah berbagi tinggi viewport, daftar di dalam card yang panjang bergeser sendiri di area card-nya, dan card yang datanya banyak hanya menampilkan tiga baris pertama.
+- Setiap card bisa diklik, atau lewat tombol perbesar di headernya, untuk membuka modal detail yang lebih besar dengan daftar lengkap dan teks yang lebih jelas. Modal tertutup lewat tombol X, klik backdrop, atau tombol Escape.
 
 ## Palet warna token
 
