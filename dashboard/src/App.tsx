@@ -54,7 +54,6 @@ function Tile({
   return (
     <section
       id={id}
-      title={onExpand ? 'Klik dua kali untuk memperbesar' : undefined}
       onDoubleClick={
         onExpand
           ? (e) => {
@@ -618,7 +617,6 @@ export default function App() {
       <section className="mt-[18px] flex flex-col gap-[18px] pb-2" aria-label="Bagian bawah dashboard">
         <section
           className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
-          title="Klik dua kali untuk memperbesar"
           onDoubleClick={(e) => {
             if (e.target instanceof Element && e.target.closest('button, a')) return;
             setSelectedDetail('timeline');
@@ -768,7 +766,6 @@ export default function App() {
 
           <section
             className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
-            title="Klik dua kali untuk memperbesar"
             onDoubleClick={(e) => {
               if (e.target instanceof Element && e.target.closest('button, a')) return;
               setSelectedDetail('progres');
@@ -802,7 +799,6 @@ export default function App() {
 
           <section
             className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
-            title="Klik dua kali untuk memperbesar"
             onDoubleClick={(e) => {
               if (e.target instanceof Element && e.target.closest('button, a')) return;
               setSelectedDetail('breakdown');
