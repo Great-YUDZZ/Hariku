@@ -13,6 +13,8 @@ dashboard/node_modules/
 dashboard/dist/
 dashboard/src-tauri/target/
 dashboard/src-tauri/gen/
+/dist-release/
+/release-assets/
 
 # Umum
 .DS_Store

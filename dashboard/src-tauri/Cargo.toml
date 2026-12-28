@@ -1,6 +1,6 @@
 [package]
 name = "hariku-dashboard"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Dashboard bento Hariku (Tauri v2), membaca data dari library hariku yang sama dengan daemon."
 

@@ -22,7 +22,12 @@ for arg in "$@"; do
 done
 
 BIN_SRC="$REPO_DIR/target/release/hariku"
-if [ "$BUILD" -eq 1 ]; then
+# Paket rilis tarball membawa binary jadi di folder bin/.
+if [ -x "$REPO_DIR/bin/hariku" ]; then
+    BIN_SRC="$REPO_DIR/bin/hariku"
+    BUILD=0
+    echo "Memakai binary daemon dari paket rilis."
+elif [ "$BUILD" -eq 1 ]; then
     echo "Membangun daemon release..."
     cargo build --release --manifest-path "$REPO_DIR/Cargo.toml"
 fi
@@ -38,6 +43,21 @@ mkdir -p "$BIN_DIR" "$SYSTEMD_DIR" "$EXT_DIR"
 
 install -m 0755 "$BIN_SRC" "$BIN_DIR/hariku"
 install -m 0644 "$REPO_DIR/systemd/hariku.service" "$SYSTEMD_DIR/hariku.service"
+
+if [ -x "$REPO_DIR/bin/hariku-dashboard" ]; then
+    install -m 0755 "$REPO_DIR/bin/hariku-dashboard" "$BIN_DIR/hariku-dashboard"
+    echo "Dashboard terpasang di $BIN_DIR/hariku-dashboard"
+fi
+if [ -f "$REPO_DIR/hariku-dashboard.desktop" ]; then
+    APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    mkdir -p "$APPS_DIR"
+    cp "$REPO_DIR/hariku-dashboard.desktop" "$APPS_DIR/hariku-dashboard.desktop"
+fi
+if [ -f "$REPO_DIR/icons/hariku-dashboard.png" ]; then
+    ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+    mkdir -p "$ICON_DIR"
+    cp "$REPO_DIR/icons/hariku-dashboard.png" "$ICON_DIR/hariku-dashboard.png"
+fi
 
 EXT_SRC="$REPO_DIR/gnome-extension/hariku_tracker"
 EXT_DST="$EXT_DIR/hariku-tracker@yudz.local"
