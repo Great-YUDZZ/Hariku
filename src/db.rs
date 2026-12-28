@@ -621,6 +621,124 @@ impl Db {
         })
     }
 
+    /// Ringkasan satu tahun untuk timeline aktivitas dan streak dashboard.
+    pub fn year_summary(
+        &self,
+        year: i64,
+        reference_day: &str,
+    ) -> Result<YearSummary, rusqlite::Error> {
+        use chrono::Datelike;
+        let year_prefix = format!("{:04}", year);
+        let mut per_day: HashMap<String, i64> = HashMap::new();
+        for table in ["activity_intervals", "app_sessions"] {
+            let sql = format!(
+                "SELECT day, SUM(ended_at - started_at) FROM {table}
+                 WHERE substr(day,1,4) = ?1 GROUP BY day"
+            );
+            let mut stmt = self.conn.prepare(&sql)?;
+            let rows = stmt.query_map(params![year_prefix], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })?;
+            for row in rows {
+                if let Ok((day, secs)) = row {
+                    let entry = per_day.entry(day).or_insert(0);
+                    *entry = (*entry).max(secs);
+                }
+            }
+        }
+        let mut days: Vec<YearDay> = per_day
+            .into_iter()
+            .filter(|(_, secs)| *secs > 0)
+            .map(|(day, seconds)| YearDay { day, seconds })
+            .collect();
+        days.sort_by(|a, b| a.day.cmp(&b.day));
+        let active: std::collections::BTreeSet<chrono::NaiveDate> = days
+            .iter()
+            .filter_map(|d| chrono::NaiveDate::parse_from_str(&d.day, "%Y-%m-%d").ok())
+            .collect();
+
+        let mut best_month: Option<BestMonth> = None;
+        for m in 1..=12u32 {
+            let month_key = format!("{:04}-{:02}", year, m);
+            let count = active
+                .iter()
+                .filter(|d| d.year() == year as i32 && d.month() == m)
+                .count() as i64;
+            if count == 0 {
+                continue;
+            }
+            let first = chrono::NaiveDate::from_ymd_opt(year as i32, m, 1).unwrap();
+            let next = if m == 12 {
+                chrono::NaiveDate::from_ymd_opt(year as i32 + 1, 1, 1).unwrap()
+            } else {
+                chrono::NaiveDate::from_ymd_opt(year as i32, m + 1, 1).unwrap()
+            };
+            let days_in_month = (next - first).num_days();
+            let percent = (count * 100 + days_in_month / 2) / days_in_month;
+            let candidate = BestMonth {
+                month: month_key,
+                active_days: count,
+                days_in_month,
+                percent,
+            };
+            let better = match &best_month {
+                None => true,
+                Some(current) => candidate.active_days > current.active_days,
+            };
+            if better {
+                best_month = Some(candidate);
+            }
+        }
+
+        let mut best_streak: i64 = 0;
+        let mut run: i64 = 0;
+        let mut prev: Option<chrono::NaiveDate> = None;
+        for date in &active {
+            run = match prev {
+                Some(p) if (*date - p).num_days() == 1 => run + 1,
+                _ => 1,
+            };
+            best_streak = best_streak.max(run);
+            prev = Some(*date);
+        }
+
+        let reference = chrono::NaiveDate::parse_from_str(reference_day, "%Y-%m-%d")
+            .unwrap_or_else(|_| chrono::Local::now().date_naive());
+        let anchor = if active.contains(&reference) {
+            Some(reference)
+        } else {
+            let yesterday = reference - chrono::Duration::days(1);
+            if active.contains(&yesterday) {
+                Some(yesterday)
+            } else {
+                None
+            }
+        };
+        let mut current_streak: i64 = 0;
+        if let Some(mut cursor) = anchor {
+            while active.contains(&cursor) {
+                current_streak += 1;
+                cursor -= chrono::Duration::days(1);
+            }
+        }
+
+        let monday_offset = reference.weekday().num_days_from_monday() as i64;
+        let monday = reference - chrono::Duration::days(monday_offset);
+        let week: Vec<bool> = (0..7)
+            .map(|i| active.contains(&(monday + chrono::Duration::days(i))))
+            .collect();
+
+        Ok(YearSummary {
+            year,
+            total_active_days: days.len() as i64,
+            days,
+            best_month,
+            current_streak,
+            best_streak,
+            week,
+        })
+    }
+
     /// Kondisi fokus terkini menurut database (segmen terakhir per hari ini).
     /// Dipakai CLI `status` dan dashboard saat daemon tidak menjawab.
     pub fn last_focus(&self) -> Result<Option<FocusSegment>, rusqlite::Error> {
@@ -796,6 +914,31 @@ pub fn parse_project_folder(app_id: &str, title: &str) -> Option<String> {
         return None;
     }
     Some(only.to_string())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct YearDay {
+    pub day: String,
+    pub seconds: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BestMonth {
+    pub month: String,
+    pub active_days: i64,
+    pub days_in_month: i64,
+    pub percent: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct YearSummary {
+    pub year: i64,
+    pub total_active_days: i64,
+    pub days: Vec<YearDay>,
+    pub best_month: Option<BestMonth>,
+    pub current_streak: i64,
+    pub best_streak: i64,
+    pub week: Vec<bool>,
 }
 
 /// Memastikan enum alasan akhir lagu konsisten dengan string di database.
@@ -985,6 +1128,34 @@ mod tests {
             .projects
             .iter()
             .any(|p| p.folder == "hariku" && p.app_id == "zed" && p.seconds == 3700));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn ringkasan_tahun_menghitung_streak_dan_bulan_terbaik() {
+        let (db, path) = temp_db();
+        let at = |day: &str, start: i64| ActivityInterval {
+            kind: K::Active,
+            started_at: start,
+            ended_at: start + 3600,
+            day: day.to_string(),
+        };
+        for (day, start) in [
+            ("2026-09-10", 10),
+            ("2026-12-25", 20),
+            ("2026-12-26", 30),
+            ("2026-12-28", 40),
+        ] {
+            db.insert_activity_interval(&at(day, start)).unwrap();
+        }
+        let year = db.year_summary(2026, "2026-12-26").unwrap();
+        assert_eq!(year.total_active_days, 4);
+        assert_eq!(year.current_streak, 2);
+        assert_eq!(year.best_streak, 2);
+        let best = year.best_month.expect("bulan terbaik ada");
+        assert_eq!(best.month, "2026-12");
+        assert_eq!(best.active_days, 3);
+        assert_eq!(year.week.len(), 7);
         let _ = std::fs::remove_file(path);
     }
 }

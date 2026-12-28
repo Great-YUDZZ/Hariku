@@ -53,7 +53,9 @@ Teks selalu ink gelap di atas pastel, sehingga kontrasnya tetap terbaca. Batang 
 | Bulan Ini | total aktif, musik didengar, laptop menyala, hari aktif, lagu, artis, dan aplikasi terlaris | `get_month_summary` |
 | Sedang Terbuka | aplikasi yang sedang terbuka sekarang beserta lamanya sudah terbuka, maksimal enam di card ringkas | `get_status` |
 
-Satu pemilih tanggal ada di header dan bulan pada ringkasan mengikuti tanggal terpilih. Dashboard memuat ulang datanya tiap lima belas detik secara senyap, tetapi perekaman tidak bergantung pada dashboard sama sekali. Menutup dashboard tidak menghentikan daemon. Double-click pada card membuka modal detailnya, sedangkan jurnal manual hanya tersedia lewat CLI `hariku note` dan tidak lagi ditampilkan sebagai card.
+Satu pemilih tanggal ada di header dan bulan pada ringkasan mengikuti tanggal terpilih. Pemilih itu adalah kalender custom bertema aplikasi dengan popover putih, hari terpilih biru vivid, dan navigasi bulan, bukan input tanggal native sistem operasi.
+
+Di bawah grid utama ada section yang bisa di-scroll berisi Timeline Aktivitas dengan grid hari setahun berwarna mengikuti intensitas hari itu, Streak Aktif dengan titik hari minggu berjalan, Progres Aplikasi yang menampilkan porsi durasi aplikasi terbuka bulan ini, dan Breakdown Aplikasi berupa radar lima aplikasi teratas bulan ini. Double-click pada timeline, progres, atau breakdown membuka modal detailnya. Dashboard memuat ulang datanya tiap lima belas detik secara senyap, tetapi perekaman tidak bergantung pada dashboard sama sekali. Menutup dashboard tidak menghentikan daemon. Double-click pada card membuka modal detailnya, sedangkan jurnal manual hanya tersedia lewat CLI `hariku note` dan tidak lagi ditampilkan sebagai card.
 
 ## Menjalankan dashboard
 

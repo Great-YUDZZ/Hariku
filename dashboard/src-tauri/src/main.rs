@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use hariku::config::Config;
-use hariku::db::{DaySummary, Db, MonthSummary};
+use hariku::db::{DaySummary, Db, MonthSummary, YearSummary};
 use hariku::protocol::ControlResponse;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
@@ -22,6 +22,13 @@ fn get_day_summary(day: String) -> Result<DaySummary, String> {
 #[tauri::command]
 fn get_month_summary(month: String) -> Result<MonthSummary, String> {
     open_db()?.month_summary(&month).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn get_year_summary(year: i64, reference_day: String) -> Result<YearSummary, String> {
+    open_db()?
+        .year_summary(year, &reference_day)
+        .map_err(|e| e.to_string())
 }
 
 /// Mengirim satu perintah JSON Value ke soket kontrol daemon.
@@ -82,6 +89,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_day_summary,
             get_month_summary,
+            get_year_summary,
             get_status,
             control
         ])

@@ -183,7 +183,9 @@ pub fn app_icon_data_uri(app_id: &str) -> Option<String> {
     }
     let icon_name = desktop_icon_names().get(app_id).cloned();
     let icon_path = icon_name.as_deref().and_then(find_icon_file);
-    let resolved = icon_path.as_ref().and_then(|path| encode_file_data_uri(path));
+    let resolved = icon_path
+        .as_ref()
+        .and_then(|path| encode_file_data_uri(path));
     if std::env::var_os("HARIKU_DEBUG_ICONS").is_some() {
         eprintln!(
             "[hariku-debug] app={app_id} icon_name={icon_name:?} path={icon_path:?} resolved={}",
@@ -229,7 +231,10 @@ pub fn art_to_data_uri(art_url: &str) -> Option<String> {
         let path = PathBuf::from(percent_decode(rest));
         let encoded = encode_file_data_uri(&path);
         if std::env::var_os("HARIKU_DEBUG_ICONS").is_some() {
-            eprintln!("[hariku-debug] art path={path:?} encoded={}", encoded.is_some());
+            eprintln!(
+                "[hariku-debug] art path={path:?} encoded={}",
+                encoded.is_some()
+            );
         }
         return encoded;
     }

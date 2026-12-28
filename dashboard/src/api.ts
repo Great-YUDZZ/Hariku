@@ -1,5 +1,5 @@
 import {invoke} from '@tauri-apps/api/core';
-import type {ControlResponse, DaySummary, HarikuStatus, MonthSummary} from './types';
+import type {ControlResponse, DaySummary, HarikuStatus, MonthSummary, YearSummary} from './types';
 
 // Semua akses data lewat command Tauri di src-tauri/src/main.rs.
 export function getDaySummary(day: string): Promise<DaySummary> {
@@ -8,6 +8,10 @@ export function getDaySummary(day: string): Promise<DaySummary> {
 
 export function getMonthSummary(month: string): Promise<MonthSummary> {
   return invoke<MonthSummary>('get_month_summary', {month});
+}
+
+export function getYearSummary(year: number, referenceDay: string): Promise<YearSummary> {
+  return invoke<YearSummary>('get_year_summary', {year, referenceDay});
 }
 
 export function getStatus(): Promise<HarikuStatus> {

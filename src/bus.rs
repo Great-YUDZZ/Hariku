@@ -421,10 +421,18 @@ pub fn poll_open_apps() -> HashSet<String> {
             continue;
         }
         // Hanya aplikasi yang dibuka pengguna, bukan layanan bawaan.
-        if base == "distrobox" || base == "distrobox-enter" || base == "podman" || base == "docker" || base == "conmon" {
+        if base == "distrobox"
+            || base == "distrobox-enter"
+            || base == "podman"
+            || base == "docker"
+            || base == "conmon"
+        {
             continue;
         }
-        if String::from_utf8_lossy(&cmdline).to_lowercase().contains("distrobox") {
+        if String::from_utf8_lossy(&cmdline)
+            .to_lowercase()
+            .contains("distrobox")
+        {
             continue;
         }
         if autostart_binaries().contains(base) {

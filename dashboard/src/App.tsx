@@ -3,18 +3,31 @@ import {
   Activity,
   AppWindow,
   CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
   Clock,
+  Flame,
   FolderOpen,
+  Layers,
   Music,
   Pause,
   Play,
   RefreshCw,
+  TrendingUp,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import {getDaySummary, getMonthSummary, getStatus, sendControl} from './api';
-import {formatClock, formatDuration, formatLongDate, todayString} from './format';
-import type {DaySummary, HarikuStatus, MonthSummary} from './types';
+import {getDaySummary, getMonthSummary, getStatus, getYearSummary, sendControl} from './api';
+import {
+  MONTH_LONG_ID,
+  MONTH_SHORT_ID,
+  formatClock,
+  formatDuration,
+  formatLongDate,
+  todayString,
+} from './format';
+import type {DaySummary, HarikuStatus, MonthSummary, YearSummary} from './types';
 import logoUrl from './assets/logo.png';
 
 function Tile({
@@ -71,9 +84,35 @@ const DETAIL_META = {
   proyek: {title: 'Detail Proyek', bg: 'bg-[#7B2FFF]'},
   bulan: {title: 'Detail Bulan Ini', bg: 'bg-[#01C451]'},
   terbuka: {title: 'Detail Sedang Terbuka', bg: 'bg-[#FCBA01]'},
+  timeline: {title: 'Detail Timeline Aktivitas', bg: 'bg-[#6051F0]'},
+  progres: {title: 'Detail Progres Aplikasi', bg: 'bg-[#171614]'},
+  breakdown: {title: 'Detail Breakdown Aplikasi', bg: 'bg-[#6051F0]'},
 } as const;
 
 type DetailKind = keyof typeof DETAIL_META;
+
+function radarPoint(cx: number, cy: number, r: number, idx: number, count: number): [number, number] {
+  const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / count;
+  return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r];
+}
+
+function radarPolygonPoints(count: number, frac: number): string {
+  return Array.from({length: count}, (_, i) => {
+    const [x, y] = radarPoint(130, 95, 58 * frac, i, count);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+}
+
+function shortAppLabel(appId: string): string {
+  const lower = appId.toLowerCase();
+  if (lower.includes('opencode')) return 'OpenCode';
+  if (lower.includes('brave')) return 'Brave';
+  if (lower.includes('antigravity')) return 'Antigravity';
+  if (lower.includes('zed')) return 'Zed';
+  const parts = appId.split('.');
+  const last = parts[parts.length - 1] || appId;
+  return last.length > 12 ? `${last.slice(0, 12)}..` : last;
+}
 
 function AppIcon({
   icon,
@@ -144,6 +183,9 @@ export default function App() {
   const selectedMonth = selectedDay.slice(0, 7);
   const [day, setDay] = useState<DaySummary | null>(null);
   const [month, setMonth] = useState<MonthSummary | null>(null);
+  const [yearSummary, setYearSummary] = useState<YearSummary | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [viewMonth, setViewMonth] = useState(selectedDay.slice(0, 7));
   const [status, setStatus] = useState<HarikuStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -155,14 +197,16 @@ export default function App() {
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const [d, m, s] = await Promise.all([
+        const [d, m, s, y] = await Promise.all([
           getDaySummary(selectedDay),
           getMonthSummary(selectedMonth),
           getStatus(),
+          getYearSummary(Number(selectedDay.slice(0, 4)), selectedDay),
         ]);
         setDay(d);
         setMonth(m);
         setStatus(s);
+        setYearSummary(y);
         setError(null);
         setRefreshedAt(new Date());
       } catch (e) {
@@ -184,13 +228,16 @@ export default function App() {
   }, [load]);
 
   useEffect(() => {
-    if (!selectedDetail) return;
+    if (!selectedDetail && !calendarOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedDetail(null);
+      if (e.key === 'Escape') {
+        setSelectedDetail(null);
+        setCalendarOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedDetail]);
+  }, [selectedDetail, calendarOpen]);
 
   const control = useCallback(
     async (command: Record<string, unknown>) => {
@@ -212,7 +259,23 @@ export default function App() {
   const maxAppSeconds = day?.top_apps[0]?.seconds ?? 0;
   const maxTrackSeconds = day?.top_tracks[0]?.played_seconds ?? 0;
   const maxOpenedSeconds = day?.opened_apps?.[0]?.seconds ?? 0;
-  const projectsOverHour = (day?.projects ?? []).filter((p) => p.seconds > 3600);
+  const projectsTenMin = (day?.projects ?? []).filter((p) => p.seconds >= 600);
+  const totalOpenedMonth = (month?.opened_apps ?? []).reduce((a, x) => a + x.seconds, 0);
+  const breakdownTop = (month?.opened_apps ?? []).slice(0, 5);
+  const breakdownMax = breakdownTop[0]?.seconds ?? 0;
+  const yearMap = new Map((yearSummary?.days ?? []).map((d) => [d.day, d.seconds] as const));
+  const viewYear = Number(viewMonth.slice(0, 4));
+  const viewMon = Number(viewMonth.slice(5, 7));
+  const calOffset = (new Date(viewYear, viewMon - 1, 1).getDay() + 6) % 7;
+  const calDaysInMonth = new Date(viewYear, viewMon, 0).getDate();
+  const shiftViewMonth = (delta: number) => {
+    const d = new Date(viewYear, viewMon - 1 + delta, 1);
+    setViewMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  };
+  const pickCalendarDay = (d: number) => {
+    setSelectedDay(`${viewYear}-${String(viewMon).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    setCalendarOpen(false);
+  };
   const paused = status?.paused ?? false;
   const navItems = [
     ['Hari Ini', 'hari-ini'],
@@ -231,7 +294,7 @@ export default function App() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-[1200px] flex-col px-4 pt-5 pb-10 sm:px-6 md:h-screen md:overflow-hidden md:pb-4">
+    <main className="mx-auto flex w-full max-w-[1200px] flex-col px-4 pt-5 pb-10 sm:px-6">
       <header className="mb-5 flex flex-wrap items-center gap-3">
         <img src={logoUrl} alt="" className="h-9 w-9" />
         <h1 className="font-display text-2xl font-bold tracking-tight">Hariku</h1>
@@ -247,14 +310,75 @@ export default function App() {
           ))}
         </nav>
         <div className="ms-auto flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="pick-day">Tanggal</label>
-          <input
-            id="pick-day"
-            type="date"
-            value={selectedDay}
-            onChange={(e) => setSelectedDay(e.target.value)}
-            className="min-h-11 rounded-full bg-white px-3 font-mono text-sm ring-1 ring-black/10"
-          />
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMonth(selectedDay.slice(0, 7));
+                setCalendarOpen((v) => !v);
+              }}
+              aria-label="Pilih tanggal"
+              aria-expanded={calendarOpen}
+              className="flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-medium ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03]"
+            >
+              <CalendarDays size={16} aria-hidden />
+              {formatLongDate(selectedDay)}
+            </button>
+            {calendarOpen ? (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setCalendarOpen(false)} aria-hidden />
+                <div
+                  role="dialog"
+                  aria-label="Kalender"
+                  className="absolute right-0 top-[calc(100%+8px)] z-50 w-[320px] rounded-[20px] bg-white p-4 shadow-xl ring-1 ring-black/10"
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <button type="button" onClick={() => shiftViewMonth(-1)} aria-label="Bulan sebelumnya" className="flex min-h-11 min-w-11 items-center justify-center rounded-full ring-1 ring-black/10 transition-transform duration-150 hover:scale-105">
+                      <ChevronLeft size={17} aria-hidden />
+                    </button>
+                    <p className="font-display font-bold">{MONTH_LONG_ID[viewMon - 1]} {viewYear}</p>
+                    <button type="button" onClick={() => shiftViewMonth(1)} aria-label="Bulan berikutnya" className="flex min-h-11 min-w-11 items-center justify-center rounded-full ring-1 ring-black/10 transition-transform duration-150 hover:scale-105">
+                      <ChevronRight size={17} aria-hidden />
+                    </button>
+                  </div>
+                  <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-bold tracking-wide text-black/45 uppercase">
+                    {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((label) => (
+                      <span key={label} className="py-1">{label}</span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {Array.from({length: calOffset}).map((_, i) => (
+                      <span key={`blank-${i}`} />
+                    ))}
+                    {Array.from({length: calDaysInMonth}).map((_, i) => {
+                      const d = i + 1;
+                      const ds = `${viewYear}-${String(viewMon).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                      return (
+                        <button
+                          key={ds}
+                          type="button"
+                          onClick={() => pickCalendarDay(d)}
+                          className={`flex h-10 items-center justify-center rounded-full text-sm tabular-nums transition-colors ${ds === selectedDay ? 'bg-[#1161FF] font-bold text-white' : 'hover:bg-[#1161FF]/10'} ${ds === todayString() && ds !== selectedDay ? 'font-bold ring-1 ring-[#1161FF]' : ''}`}
+                        >
+                          {d}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDay(todayString());
+                      setCalendarOpen(false);
+                    }}
+                    className="mt-2 min-h-11 w-full rounded-full text-sm font-semibold text-[#1161FF] transition-colors hover:bg-[#1161FF]/10"
+                  >
+                    Hari ini
+                  </button>
+                </div>
+              </>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={() => void load()}
@@ -272,7 +396,7 @@ export default function App() {
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-[18px] md:min-h-0 md:flex-1">
+      <div className="flex flex-col gap-[18px] md:h-[calc(100vh-104px)]">
         <div className="bento-row flex flex-col gap-[18px] md:min-h-0 md:flex-1 md:flex-row">
         <Tile
           id="hari-ini"
@@ -387,14 +511,14 @@ export default function App() {
           className="bento-flex bg-[#7B2FFF] text-white"
           onExpand={() => setSelectedDetail('proyek')}
           headerExtra={
-            projectsOverHour.length > 0 ? (
-              <span className="font-mono text-xs font-bold text-white/85">{projectsOverHour.length} PROYEK</span>
+            projectsTenMin.length > 0 ? (
+              <span className="font-mono text-xs font-bold text-white/85">{projectsTenMin.length} PROYEK</span>
             ) : null
           }
         >
-          {projectsOverHour.length > 0 ? (
+          {projectsTenMin.length > 0 ? (
             <ul className="flex flex-col">
-              {projectsOverHour.slice(0, 3).map((p) => (
+              {projectsTenMin.slice(0, 3).map((p) => (
                 <li key={`${p.folder}-${p.app_id}`} className="flex items-center gap-2.5 border-b border-white/25 py-2 last:border-b-0">
                   <AppIcon icon={p.icon} boxClass="bg-white/20 text-white" />
                   <div className="min-w-0 flex-1">
@@ -406,7 +530,7 @@ export default function App() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-white/75">Belum ada proyek yang dibuka lebih dari 1 jam hari ini.</p>
+            <p className="text-sm text-white/75">Belum ada proyek yang dibuka.</p>
           )}
         </Tile>
 
@@ -475,6 +599,199 @@ export default function App() {
         </div>
       </div>
 
+      <section className="mt-[18px] flex flex-col gap-[18px] pb-2" aria-label="Bagian bawah dashboard">
+        <section
+          className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
+          title="Klik dua kali untuk memperbesar"
+          onDoubleClick={(e) => {
+            if (e.target instanceof Element && e.target.closest('button, a')) return;
+            setSelectedDetail('timeline');
+          }}
+        >
+          <header className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-[#ECEBF1] p-1.5 text-[#171614] ring-1 ring-black/5">
+              <CalendarRange size={16} aria-hidden />
+            </span>
+            <h2 className="font-display text-[15px] font-bold tracking-tight">Timeline Aktivitas</h2>
+            <button
+              type="button"
+              onClick={() => setSelectedDetail('timeline')}
+              className="ms-auto flex min-h-9 items-center rounded-full bg-[#F4EFE6] px-3.5 text-xs font-semibold ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03]"
+            >
+              Lihat detail
+            </button>
+          </header>
+          <div className="mt-4 overflow-x-auto pb-1">
+            <div className="min-w-[860px]">
+              <div className="mb-2 grid grid-cols-12 gap-3">
+                {MONTH_SHORT_ID.map((m) => (
+                  <span key={m} className="text-[11px] font-semibold text-black/50">{m}</span>
+                ))}
+              </div>
+              <div className="grid grid-cols-12 gap-3">
+                {MONTH_SHORT_ID.map((_, mi) => {
+                  const y = Number(selectedDay.slice(0, 4));
+                  const dim = new Date(y, mi + 1, 0).getDate();
+                  const off = (new Date(y, mi, 1).getDay() + 6) % 7;
+                  return (
+                    <div key={mi} className="grid grid-flow-col grid-rows-7 gap-[3px]">
+                      {Array.from({length: off}).map((__, bi) => (
+                        <span key={`b${bi}`} className="h-[11px] w-[11px]" />
+                      ))}
+                      {Array.from({length: dim}).map((__, di) => {
+                        const d = di + 1;
+                        const ds = `${y}-${String(mi + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                        const secs = yearMap.get(ds) ?? 0;
+                        const cls = secs <= 0 ? 'bg-[#EDEEF2]' : secs < 3600 ? 'bg-[#BFD4FF]' : secs < 14400 ? 'bg-[#5B8CFF]' : 'bg-[#1161FF]';
+                        return (
+                          <button
+                            key={ds}
+                            type="button"
+                            title={`${formatLongDate(ds)} · ${formatDuration(secs)}`}
+                            aria-label={formatLongDate(ds)}
+                            onClick={() => setSelectedDay(ds)}
+                            className={`h-[11px] w-[11px] rounded-[3px] transition-transform hover:scale-125 ${cls} ${ds === selectedDay ? 'ring-1 ring-[#171614] ring-offset-1' : ''}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-black/10 pt-3 text-xs text-black/60">
+            <span><strong className="text-black">{yearSummary?.total_active_days ?? 0} Hari Aktif</strong> di {selectedDay.slice(0, 4)}</span>
+            <span>
+              Bulan Terbaik:{' '}
+              <strong className="text-black">
+                {yearSummary?.best_month ? `${MONTH_LONG_ID[Number(yearSummary.best_month.month.slice(5, 7)) - 1]} (${yearSummary.best_month.percent}% hari aktif)` : 'belum ada data'}
+              </strong>
+            </span>
+          </div>
+        </section>
+
+        <div className="grid gap-[18px] md:grid-cols-3">
+          <section className="bento-card flex min-h-[220px] flex-col rounded-3xl bg-white p-[22px]">
+            <header className="flex items-center gap-2">
+              <span className="rounded-full bg-[#ECEBF1] p-1.5 text-[#171614] ring-1 ring-black/5">
+                <Flame size={16} aria-hidden />
+              </span>
+              <h2 className="font-display text-[15px] font-bold tracking-tight">Streak Aktif</h2>
+            </header>
+            <p className="mt-3 font-display text-5xl font-bold tabular-nums">
+              {yearSummary?.current_streak ?? 0} <span className="text-2xl">hari</span>
+            </p>
+            <div className="mt-5 grid grid-cols-7 text-center">
+              {['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((label, i) => (
+                <div key={label}>
+                  <p className="text-[11px] font-bold text-black/50">{label}</p>
+                  <span className={`mx-auto mt-2 block h-2.5 w-2.5 rounded-full ${yearSummary?.week[i] ? 'bg-[#1161FF]' : 'bg-[#EDEEF2]'}`} />
+                </div>
+              ))}
+            </div>
+            <div className="mt-auto flex items-center justify-between border-t border-black/10 pt-3 text-xs text-black/60">
+              <span>Streak saat ini: <strong className="text-black">{yearSummary?.current_streak ?? 0} hari</strong></span>
+              <span>Terbaik: <strong className="text-black">{yearSummary?.best_streak ?? 0} hari</strong></span>
+            </div>
+          </section>
+
+          <section
+            className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
+            title="Klik dua kali untuk memperbesar"
+            onDoubleClick={(e) => {
+              if (e.target instanceof Element && e.target.closest('button, a')) return;
+              setSelectedDetail('progres');
+            }}
+          >
+            <header className="flex items-center gap-2">
+              <span className="rounded-full bg-[#ECEBF1] p-1.5 text-[#171614] ring-1 ring-black/5">
+                <TrendingUp size={16} aria-hidden />
+              </span>
+              <h2 className="font-display text-[15px] font-bold tracking-tight">Progres Aplikasi</h2>
+            </header>
+            {month && month.opened_apps && month.opened_apps.length > 0 ? (
+              <ul className="mt-2 flex flex-col">
+                {month.opened_apps.slice(0, 3).map((app) => (
+                  <li key={app.app_id} className="flex items-center gap-3 border-b border-black/10 py-2.5 last:border-b-0">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F4EFE6] ring-1 ring-black/5">
+                      {app.icon ? <img src={app.icon} alt="" className="h-6 w-6 object-contain" /> : <AppWindow size={17} aria-hidden />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-display font-bold">{app.app_id}</p>
+                      <p className="truncate text-xs text-black/55">{formatDuration(app.seconds)} bulan ini</p>
+                    </div>
+                    <span className="shrink-0 font-mono font-bold tabular-nums">{totalOpenedMonth > 0 ? Math.round((app.seconds / totalOpenedMonth) * 100) : 0}%</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-black/55">Belum ada aplikasi terbuka bulan ini.</p>
+            )}
+          </section>
+
+          <section
+            className="bento-card cursor-zoom-in rounded-3xl bg-white p-[22px]"
+            title="Klik dua kali untuk memperbesar"
+            onDoubleClick={(e) => {
+              if (e.target instanceof Element && e.target.closest('button, a')) return;
+              setSelectedDetail('breakdown');
+            }}
+          >
+            <header className="flex items-center gap-2">
+              <span className="rounded-full bg-[#ECEBF1] p-1.5 text-[#171614] ring-1 ring-black/5">
+                <Layers size={16} aria-hidden />
+              </span>
+              <h2 className="font-display text-[15px] font-bold tracking-tight">Breakdown Aplikasi</h2>
+            </header>
+            {breakdownTop.length >= 3 ? (
+              <svg viewBox="0 0 260 190" className="mx-auto mt-1 h-[180px] w-full" role="img" aria-label="Breakdown aplikasi bulan ini">
+                {[0.33, 0.66, 1].map((frac) => (
+                  <polygon key={frac} points={radarPolygonPoints(breakdownTop.length, frac)} fill="none" stroke="rgba(23,22,20,0.12)" strokeWidth="1" />
+                ))}
+                {breakdownTop.map((app, i) => {
+                  const [x, y] = radarPoint(130, 95, 58, i, breakdownTop.length);
+                  return <line key={app.app_id} x1={130} y1={95} x2={x} y2={y} stroke="rgba(23,22,20,0.12)" strokeWidth="1" />;
+                })}
+                <polygon
+                  points={breakdownTop.map((app, i) => {
+                    const [x, y] = radarPoint(130, 95, 58 * (breakdownMax > 0 ? app.seconds / breakdownMax : 0), i, breakdownTop.length);
+                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                  }).join(' ')}
+                  fill="rgba(96,81,240,0.25)"
+                  stroke="#6051F0"
+                  strokeWidth="2"
+                />
+                {breakdownTop.map((app, i) => {
+                  const [x, y] = radarPoint(130, 95, 58 * (breakdownMax > 0 ? app.seconds / breakdownMax : 0), i, breakdownTop.length);
+                  return <circle key={app.app_id} cx={x} cy={y} r="3" fill="#6758F7" />;
+                })}
+                {breakdownTop.map((app, i) => {
+                  const [x, y] = radarPoint(130, 95, 74, i, breakdownTop.length);
+                  const anchor = x < 118 ? 'end' : x > 142 ? 'start' : 'middle';
+                  return (
+                    <text key={app.app_id} x={x} y={y + 3} textAnchor={anchor} fontSize="10" fontWeight="600" fill="#171614">
+                      {shortAppLabel(app.app_id)}
+                    </text>
+                  );
+                })}
+              </svg>
+            ) : breakdownTop.length > 0 ? (
+              <ul className="mt-2 flex flex-col">
+                {breakdownTop.map((app) => (
+                  <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                    <span className="min-w-0 truncate font-medium">{app.app_id}</span>
+                    <span className="shrink-0 font-mono font-bold tabular-nums">{totalOpenedMonth > 0 ? Math.round((app.seconds / totalOpenedMonth) * 100) : 0}%</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-black/55">Belum ada data aplikasi bulan ini.</p>
+            )}
+          </section>
+        </div>
+      </section>
+
       {selectedDetail ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
@@ -495,6 +812,9 @@ export default function App() {
                 {selectedDetail === 'proyek' && <FolderOpen size={20} aria-hidden />}
                 {selectedDetail === 'bulan' && <CalendarDays size={20} aria-hidden />}
                 {selectedDetail === 'terbuka' && <AppWindow size={20} aria-hidden />}
+                {selectedDetail === 'timeline' && <CalendarRange size={20} aria-hidden />}
+                {selectedDetail === 'progres' && <TrendingUp size={20} aria-hidden />}
+                {selectedDetail === 'breakdown' && <Layers size={20} aria-hidden />}
               </span>
               <h2 className="font-display text-xl font-bold tracking-tight">{DETAIL_META[selectedDetail].title}</h2>
               <button
@@ -595,10 +915,10 @@ export default function App() {
             {selectedDetail === 'proyek' && (
               <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-3">
-                  <h3 className="font-display font-bold">Lebih dari 1 jam</h3>
-                  {projectsOverHour.length > 0 ? (
+                  <h3 className="font-display font-bold">Minimal 10 menit</h3>
+                  {projectsTenMin.length > 0 ? (
                     <ul className="flex flex-col">
-                      {projectsOverHour.slice(0, 20).map((p) => (
+                      {projectsTenMin.slice(0, 20).map((p) => (
                         <li key={`${p.folder}-${p.app_id}`} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
                           <AppIcon icon={p.icon} boxClass="bg-black/10 text-[#171614]" />
                           <div className="min-w-0 flex-1">
@@ -610,7 +930,7 @@ export default function App() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm text-black/55">Belum ada proyek yang dibuka lebih dari 1 jam hari ini.</p>
+                    <p className="text-sm text-black/55">Belum ada proyek yang mencapai 10 menit hari ini.</p>
                   )}
                 </div>
                 <div className="flex flex-col gap-3">
@@ -688,6 +1008,62 @@ export default function App() {
                   </ul>
                 ) : (
                   <p className="text-black/60">Belum ada aplikasi yang sedang terbuka.</p>
+                )}
+              </div>
+            )}
+
+            {selectedDetail === 'timeline' && (
+              <div className="flex flex-col">
+                {MONTH_LONG_ID.map((name, mi) => {
+                  const key = `${selectedDay.slice(0, 4)}-${String(mi + 1).padStart(2, '0')}`;
+                  const days = (yearSummary?.days ?? []).filter((d) => d.day.startsWith(key));
+                  const secs = days.reduce((a, x) => a + x.seconds, 0);
+                  return (
+                    <div key={key} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                      <span className="font-medium">{name}</span>
+                      <span className="font-mono text-sm tabular-nums">{days.length} hari aktif · {formatDuration(secs)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {selectedDetail === 'progres' && (
+              <div className="flex flex-col gap-3">
+                {month && month.opened_apps && month.opened_apps.length > 0 ? (
+                  <ul className="flex flex-col">
+                    {month.opened_apps.slice(0, 20).map((app) => (
+                      <li key={app.app_id} className="flex items-center gap-3 border-b border-black/10 py-2.5 last:border-b-0">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F4EFE6] ring-1 ring-black/5">
+                          {app.icon ? <img src={app.icon} alt="" className="h-6 w-6 object-contain" /> : <AppWindow size={17} aria-hidden />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-display font-bold">{app.app_id}</p>
+                          <p className="truncate text-xs text-black/55">{formatDuration(app.seconds)} bulan ini</p>
+                        </div>
+                        <span className="shrink-0 font-mono font-bold tabular-nums">{totalOpenedMonth > 0 ? Math.round((app.seconds / totalOpenedMonth) * 100) : 0}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-black/55">Belum ada aplikasi terbuka bulan ini.</p>
+                )}
+              </div>
+            )}
+
+            {selectedDetail === 'breakdown' && (
+              <div className="flex flex-col gap-3">
+                {month && month.opened_apps && month.opened_apps.length > 0 ? (
+                  <ul className="flex flex-col">
+                    {month.opened_apps.slice(0, 20).map((app) => (
+                      <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
+                        <span className="min-w-0 truncate font-medium">{app.app_id}</span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)} · {totalOpenedMonth > 0 ? Math.round((app.seconds / totalOpenedMonth) * 100) : 0}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-black/55">Belum ada data aplikasi bulan ini.</p>
                 )}
               </div>
             )}

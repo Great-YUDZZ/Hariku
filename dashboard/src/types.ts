@@ -71,6 +71,28 @@ export interface MonthSummary {
   notes: NoteRow[];
 }
 
+export interface YearDay {
+  day: string;
+  seconds: number;
+}
+
+export interface BestMonth {
+  month: string;
+  active_days: number;
+  days_in_month: number;
+  percent: number;
+}
+
+export interface YearSummary {
+  year: number;
+  total_active_days: number;
+  days: YearDay[];
+  best_month: BestMonth | null;
+  current_streak: number;
+  best_streak: number;
+  week: boolean[];
+}
+
 export interface NowPlaying {
   player: string;
   title: string;

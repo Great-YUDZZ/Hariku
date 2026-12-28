@@ -136,9 +136,9 @@ fn print_day(day: &DaySummary) {
             );
         }
     }
-    let long_projects: Vec<_> = day.projects.iter().filter(|p| p.seconds > 3600).collect();
+    let long_projects: Vec<_> = day.projects.iter().filter(|p| p.seconds >= 600).collect();
     if !long_projects.is_empty() {
-        println!("\nProyek lebih dari 1 jam:");
+        println!("\nProyek minimal 10 menit:");
         for p in &long_projects {
             println!(
                 "  {:<28} {:>12}  ({})",
