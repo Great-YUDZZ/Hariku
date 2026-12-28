@@ -19,6 +19,8 @@ export default class HarikuTrackerExtension extends Extension {
         ]);
         this._connection = null;
         this._output = null;
+        this._writeQueue = [];
+        this._writing = false;
         this._connecting = false;
         this._reconnectId = 0;
         this._titleHandlerId = 0;
@@ -75,6 +77,7 @@ export default class HarikuTrackerExtension extends Extension {
                 this._reportFocus();
                 this._reportLock();
             } catch (e) {
+                console.log(`Hariku gagal tersambung: ${e}`);
                 this._connection = null;
                 this._output = null;
                 this._scheduleReconnect();
@@ -95,6 +98,8 @@ export default class HarikuTrackerExtension extends Extension {
     }
 
     _closeSocket() {
+        this._writeQueue = [];
+        this._writing = false;
         try {
             this._output?.close(null);
         } catch (e) {
@@ -114,12 +119,27 @@ export default class HarikuTrackerExtension extends Extension {
             this._connectSocket();
             return;
         }
-        const bytes = new GLib.Bytes(`${JSON.stringify(obj)}\n`);
+        this._writeQueue.push(new GLib.Bytes(`${JSON.stringify(obj)}\n`));
+        this._pumpWrites();
+    }
+
+    _pumpWrites() {
+        if (this._writing || !this._output) {
+            return;
+        }
+        const bytes = this._writeQueue.shift();
+        if (!bytes) {
+            return;
+        }
+        this._writing = true;
         this._output.write_bytes_async(bytes, GLib.PRIORITY_DEFAULT, null,
             (source, result) => {
+                this._writing = false;
                 try {
                     source.write_bytes_finish(result);
+                    this._pumpWrites();
                 } catch (e) {
+                    console.log(`Hariku gagal menulis ke soket: ${e}`);
                     this._closeSocket();
                     this._scheduleReconnect();
                 }

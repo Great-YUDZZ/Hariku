@@ -444,10 +444,6 @@ export default function App() {
             </div>
           </div>
           <div className="mt-auto flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${paused ? 'bg-[#F4EFE6] text-[#4A463F] ring-[#E9E2D7]' : 'bg-[#E3F5EB] text-[#115735] ring-[#A8DEC0]'}`}>
-              <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-[#187548]'}`} aria-hidden />
-              {paused ? 'Perekaman dijeda' : 'Merekam'}
-            </span>
             <button
               type="button"
               disabled={busy || !status}
@@ -564,7 +560,7 @@ export default function App() {
             </p>
             <p className="truncate">
               <span className="font-semibold text-black/75">Aplikasi bulan ini: </span>
-              <span className="font-mono font-semibold">{month?.top_apps[0]?.app_id ?? 'belum ada'}</span>
+              <span className="font-mono font-semibold">{month?.top_apps[0]?.app_id ?? month?.opened_apps?.[0]?.app_id ?? 'belum ada'}</span>
             </p>
           </div>
         </Tile>
@@ -858,10 +854,6 @@ export default function App() {
                   <StatMini label="Rentang aktif" value={`${formatClock(day?.first_active_at ?? null)} - ${formatClock(day?.last_active_at ?? null)}`} className="bg-[#F4EFE6] ring-black/10" />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ${paused ? 'bg-[#F4EFE6] text-[#4A463F] ring-[#E9E2D7]' : 'bg-[#E3F5EB] text-[#115735] ring-[#A8DEC0]'}`}>
-                    <span className={`h-2 w-2 rounded-full ${paused ? 'bg-zinc-400' : 'animate-pulse bg-[#187548]'}`} aria-hidden />
-                    {paused ? 'Perekaman dijeda' : 'Merekam'}
-                  </span>
                   <button type="button" disabled={busy || !status} onClick={() => void control({command: paused ? 'resume' : 'pause'})} className="flex min-h-11 items-center gap-1.5 rounded-full bg-[#171614] px-4 text-sm font-medium text-white disabled:opacity-50">
                     {paused ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}
                     {paused ? 'Lanjutkan' : 'Jeda perekaman'}
@@ -966,7 +958,7 @@ export default function App() {
                 <div className="text-sm">
                   <p className="truncate"><span className="font-semibold text-black/60">Lagu bulan ini: </span><span className="font-semibold">{month?.top_tracks[0] ? `${month.top_tracks[0].title} - ${month.top_tracks[0].artist}` : 'belum ada'}</span></p>
                   <p className="truncate"><span className="font-semibold text-black/60">Artis bulan ini: </span><span className="font-semibold">{month?.top_artists[0]?.artist ?? 'belum ada'}</span></p>
-                  <p className="truncate"><span className="font-semibold text-black/60">Aplikasi bulan ini: </span><span className="font-mono font-semibold">{month?.top_apps[0]?.app_id ?? 'belum ada'}</span></p>
+                  <p className="truncate"><span className="font-semibold text-black/60">Aplikasi bulan ini: </span><span className="font-mono font-semibold">{month?.top_apps[0]?.app_id ?? month?.opened_apps?.[0]?.app_id ?? 'belum ada'}</span></p>
                 </div>
                 <h3 className="font-display font-bold">Lagu bulan ini</h3>
                 {month && month.top_tracks.length > 0 ? (
