@@ -2,7 +2,7 @@
 //!
 
 use crate::models::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Hasil sekali pemrosesan event: baris-baris yang siap disimpan.
 #[derive(Debug, Default)]
@@ -365,10 +365,10 @@ impl ProcessTracker {
         }
     }
 
-    /// Menyelaraskan aplikasi terbuka dengan snapshot app_id terkini.
+    /// Menyelaraskan aplikasi terbuka dengan snapshot app_id ke waktu mulai prosesnya.
     pub fn observe(
         &mut self,
-        apps: &HashSet<String>,
+        apps: &HashMap<String, (i64, String)>,
         at: i64,
         day: &str,
         day_start: i64,
@@ -382,23 +382,23 @@ impl ProcessTracker {
             .collect();
         for app in rollovers {
             self.close_app(&app, day_start, out);
-            if apps.contains(&app) {
+            if apps.contains_key(&app) {
                 self.open.insert(app.clone(), (day_start, day.to_string()));
             }
         }
         let gone: Vec<String> = self
             .open
             .keys()
-            .filter(|app| !apps.contains(*app))
+            .filter(|app| !apps.contains_key(*app))
             .cloned()
             .collect();
         for app in gone {
             self.close_app(&app, at, out);
         }
-        for app in apps {
+        for (app, (started_at, started_day)) in apps {
             self.open
                 .entry(app.clone())
-                .or_insert_with(|| (at, day.to_string()));
+                .or_insert_with(|| (*started_at, started_day.clone()));
         }
     }
 
@@ -892,9 +892,9 @@ mod tests {
     fn proses_terbuka_tercatat_dan_tertutup_saat_hilang() {
         let mut t = ProcessTracker::new();
         let mut out = TrackerOutput::default();
-        let mut apps: HashSet<String> = HashSet::new();
-        apps.insert("brave-browser".to_string());
-        apps.insert("code".to_string());
+        let mut apps: HashMap<String, (i64, String)> = HashMap::new();
+        apps.insert("brave-browser".to_string(), (100, DAY.to_string()));
+        apps.insert("code".to_string(), (100, DAY.to_string()));
         t.observe(&apps, 100, DAY, 0, &mut out);
         apps.remove("code");
         t.observe(&apps, 250, DAY, 0, &mut out);
@@ -920,13 +920,24 @@ mod tests {
     fn snapshot_proses_terbuka_terurut_durasi() {
         let mut t = ProcessTracker::new();
         let mut out = TrackerOutput::default();
-        let mut apps: HashSet<String> = HashSet::new();
-        apps.insert("brave-browser".to_string());
+        let mut apps: HashMap<String, (i64, String)> = HashMap::new();
+        apps.insert("brave-browser".to_string(), (100, DAY.to_string()));
         t.observe(&apps, 100, DAY, 0, &mut out);
-        apps.insert("code".to_string());
+        apps.insert("code".to_string(), (200, DAY.to_string()));
         t.observe(&apps, 200, DAY, 0, &mut out);
         let snap = t.open_snapshot(400);
         assert_eq!(snap[0], ("brave-browser".to_string(), 300));
         assert_eq!(snap[1], ("code".to_string(), 200));
+    }
+
+    #[test]
+    fn proses_lama_memakai_waktu_mulai_aslinya() {
+        let mut t = ProcessTracker::new();
+        let mut out = TrackerOutput::default();
+        let mut apps: HashMap<String, (i64, String)> = HashMap::new();
+        apps.insert("brave-browser".to_string(), (100, DAY.to_string()));
+        t.observe(&apps, 1000, DAY, 0, &mut out);
+        let snap = t.open_snapshot(1600);
+        assert_eq!(snap[0], ("brave-browser".to_string(), 1500));
     }
 }

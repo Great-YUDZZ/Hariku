@@ -7,7 +7,7 @@ use crate::db::Db;
 use crate::models::PlayerSnapshot;
 use crate::protocol::{ControlCommand, ControlResponse, GnomeEvent};
 use crate::tracker::{FocusTracker, MusicTracker, ProcessTracker, TrackerOutput};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -21,7 +21,7 @@ enum DaemonEvent {
     Gnome(GnomeEvent),
     System(SystemEvent),
     Snapshots(Vec<PlayerSnapshot>),
-    Processes(HashSet<String>),
+    Processes(HashMap<String, i64>),
     Tick,
     Control {
         command: ControlCommand,
@@ -242,13 +242,27 @@ impl AggregatorState {
         }
     }
 
-    fn apply_processes(&mut self, db: &SharedDb, apps: &HashSet<String>, out: &mut TrackerOutput) {
+    fn apply_processes(
+        &mut self,
+        db: &SharedDb,
+        apps: &HashMap<String, i64>,
+        out: &mut TrackerOutput,
+    ) {
         if db.lock().unwrap().is_paused() {
             return;
         }
         let at = now_ts();
         let (day, day_start) = day_and_start(at);
-        self.processes.observe(apps, at, &day, day_start, out);
+        let transformed: HashMap<String, (i64, String)> = apps
+            .iter()
+            .map(|(app, start)| {
+                let started = if *start > 0 { *start } else { at };
+                let (started_day, _) = day_and_start(started);
+                (app.clone(), (started, started_day))
+            })
+            .collect();
+        self.processes
+            .observe(&transformed, at, &day, day_start, out);
     }
 
     fn apply_tick(&mut self, cfg: &Config, out: &mut TrackerOutput) {

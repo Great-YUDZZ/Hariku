@@ -392,11 +392,37 @@ fn in_systemd_service(pid: u32) -> bool {
     false
 }
 
-/// Mengambil set app_id yang prosesnya sedang terlihat di /proc.
-pub fn poll_open_apps() -> HashSet<String> {
+/// Waktu boot sistem dari /proc/stat untuk mengubah tick proses menjadi epoch.
+fn boot_time() -> Option<i64> {
+    let text = std::fs::read_to_string("/proc/stat").ok()?;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("btime ") {
+            return v.trim().parse::<i64>().ok();
+        }
+    }
+    None
+}
+
+/// Field starttime (field 22) dari teks /proc/<pid>/stat.
+fn parse_process_start_ticks(stat_text: &str) -> Option<u64> {
+    let close = stat_text.rfind(')')?;
+    let fields: Vec<&str> = stat_text[close + 1..].split_whitespace().collect();
+    fields.get(19)?.parse::<u64>().ok()
+}
+
+/// Waktu mulai proses sebagai epoch detik, dengan USER_HZ umum 100.
+fn process_start_epoch(pid: u32, btime: i64) -> Option<i64> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let ticks = parse_process_start_ticks(&text)?;
+    Some(btime + (ticks / 100) as i64)
+}
+
+/// Mengambil peta app_id yang sedang terbuka ke waktu mulai proses paling awalnya.
+pub fn poll_open_apps() -> HashMap<String, i64> {
     let map = desktop_app_map();
     let self_pid = std::process::id();
-    let mut apps = HashSet::new();
+    let btime = boot_time().unwrap_or(0);
+    let mut apps: HashMap<String, i64> = HashMap::new();
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return apps;
     };
@@ -449,7 +475,12 @@ pub fn poll_open_apps() -> HashSet<String> {
             if String::from_utf8_lossy(&cmdline).contains("--gapplication-service") {
                 continue;
             }
-            apps.insert(app_id.clone());
+            if let Some(start) = process_start_epoch(pid, btime) {
+                let entry = apps.entry(app_id.clone()).or_insert(start);
+                if start < *entry {
+                    *entry = start;
+                }
+            }
         }
     }
     if std::env::var_os("HARIKU_DEBUG_PROCESSES").is_some() {
@@ -457,7 +488,7 @@ pub fn poll_open_apps() -> HashSet<String> {
             .iter()
             .filter(|(k, v)| k.contains("brave") || v.contains("brave"))
             .collect();
-        let mut sorted: Vec<&String> = apps.iter().collect();
+        let mut sorted: Vec<&String> = apps.keys().collect();
         sorted.sort();
         eprintln!("[hariku-debug] brave map={brave_entries:?} apps={sorted:?}");
     }
@@ -547,5 +578,13 @@ mod tests {
         assert!(is_session_component("org.gnome.Shell"));
         assert!(is_session_component("xdg-desktop-portal-gtk"));
         assert!(!is_session_component("brave-browser"));
+    }
+
+    #[test]
+    fn tick_mulai_proses_dibaca_dari_stat() {
+        let fields: Vec<&str> = std::iter::repeat("0").take(19).collect();
+        let filler = fields.join(" ");
+        let stat = format!("123 (brave) {filler} 456789 0 0");
+        assert_eq!(parse_process_start_ticks(&stat), Some(456789));
     }
 }
