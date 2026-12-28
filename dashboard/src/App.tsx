@@ -4,6 +4,8 @@ import {
   AppWindow,
   CalendarDays,
   CalendarRange,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -184,6 +186,10 @@ export default function App() {
   const [day, setDay] = useState<DaySummary | null>(null);
   const [month, setMonth] = useState<MonthSummary | null>(null);
   const [yearSummary, setYearSummary] = useState<YearSummary | null>(null);
+  const [timelineSummary, setTimelineSummary] = useState<YearSummary | null>(null);
+  const [timelineYear, setTimelineYear] = useState(() => Number(todayString().slice(0, 4)));
+  const [yearMenuOpen, setYearMenuOpen] = useState(false);
+  const [hoverCell, setHoverCell] = useState<{day: string; seconds: number; x: number; y: number} | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [viewMonth, setViewMonth] = useState(selectedDay.slice(0, 7));
   const [status, setStatus] = useState<HarikuStatus | null>(null);
@@ -197,16 +203,18 @@ export default function App() {
     async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const [d, m, s, y] = await Promise.all([
+        const [d, m, s, y, tl] = await Promise.all([
           getDaySummary(selectedDay),
           getMonthSummary(selectedMonth),
           getStatus(),
           getYearSummary(Number(selectedDay.slice(0, 4)), selectedDay),
+          getYearSummary(timelineYear, selectedDay),
         ]);
         setDay(d);
         setMonth(m);
         setStatus(s);
         setYearSummary(y);
+        setTimelineSummary(tl);
         setError(null);
         setRefreshedAt(new Date());
       } catch (e) {
@@ -215,7 +223,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    [selectedDay],
+    [selectedDay, timelineYear],
   );
 
   useEffect(() => {
@@ -228,16 +236,21 @@ export default function App() {
   }, [load]);
 
   useEffect(() => {
-    if (!selectedDetail && !calendarOpen) return;
+    if (!selectedDetail && !calendarOpen && !yearMenuOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSelectedDetail(null);
         setCalendarOpen(false);
+        setYearMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectedDetail, calendarOpen]);
+  }, [selectedDetail, calendarOpen, yearMenuOpen]);
+
+  useEffect(() => {
+    setTimelineYear(Number(selectedDay.slice(0, 4)));
+  }, [selectedDay]);
 
   const control = useCallback(
     async (command: Record<string, unknown>) => {
@@ -264,6 +277,13 @@ export default function App() {
   const breakdownTop = (month?.opened_apps ?? []).slice(0, 5);
   const breakdownMax = breakdownTop[0]?.seconds ?? 0;
   const yearMap = new Map((yearSummary?.days ?? []).map((d) => [d.day, d.seconds] as const));
+  const tlMap = new Map((timelineSummary?.days ?? []).map((d) => [d.day, d.seconds] as const));
+  const currentYear = Number(todayString().slice(0, 4));
+  const yearOptions = Array.from({length: Math.max(1, currentYear - 2026 + 1)}, (_, i) => currentYear - i);
+  const tlJan1 = new Date(timelineYear, 0, 1);
+  const tlOffset = (tlJan1.getDay() + 6) % 7;
+  const tlDaysInYear = Math.floor((new Date(timelineYear, 11, 31).getTime() - tlJan1.getTime()) / 86400000) + 1;
+  const tlWeeks = Math.ceil((tlOffset + tlDaysInYear) / 7);
   const viewYear = Number(viewMonth.slice(0, 4));
   const viewMon = Number(viewMonth.slice(5, 7));
   const calOffset = (new Date(viewYear, viewMon - 1, 1).getDay() + 6) % 7;
@@ -609,59 +629,113 @@ export default function App() {
               <CalendarRange size={16} aria-hidden />
             </span>
             <h2 className="font-display text-[15px] font-bold tracking-tight">Timeline Aktivitas</h2>
-            <button
-              type="button"
-              onClick={() => setSelectedDetail('timeline')}
-              className="ms-auto flex min-h-9 items-center rounded-full bg-[#F4EFE6] px-3.5 text-xs font-semibold ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03]"
-            >
-              Lihat detail
-            </button>
+            <div className="relative ms-auto">
+              <button
+                type="button"
+                onClick={() => setYearMenuOpen((v) => !v)}
+                aria-label="Pilih tahun timeline"
+                aria-expanded={yearMenuOpen}
+                className="flex min-h-9 items-center gap-1.5 rounded-full bg-[#F4EFE6] px-3.5 text-xs font-bold tabular-nums ring-1 ring-black/10 transition-transform duration-150 hover:scale-[1.03]"
+              >
+                {timelineYear}
+                <ChevronDown size={14} aria-hidden />
+              </button>
+              {yearMenuOpen ? (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setYearMenuOpen(false)} aria-hidden />
+                  <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-36 rounded-2xl bg-white p-1.5 shadow-xl ring-1 ring-black/10" role="menu" aria-label="Pilih tahun">
+                    {yearOptions.map((y) => (
+                      <button
+                        key={y}
+                        type="button"
+                        onClick={() => {
+                          setTimelineYear(y);
+                          setYearMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm tabular-nums transition-colors hover:bg-black/5 ${y === timelineYear ? 'font-bold text-[#1161FF]' : 'font-medium'}`}
+                      >
+                        {y}
+                        {y === timelineYear ? <Check size={14} aria-hidden /> : null}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </div>
           </header>
-          <div className="mt-4 overflow-x-auto pb-1">
-            <div className="min-w-[860px]">
-              <div className="mb-2 grid grid-cols-12 gap-3">
-                {MONTH_SHORT_ID.map((m) => (
-                  <span key={m} className="text-[11px] font-semibold text-black/50">{m}</span>
-                ))}
-              </div>
-              <div className="grid grid-cols-12 gap-3">
-                {MONTH_SHORT_ID.map((_, mi) => {
-                  const y = Number(selectedDay.slice(0, 4));
-                  const dim = new Date(y, mi + 1, 0).getDate();
-                  const off = (new Date(y, mi, 1).getDay() + 6) % 7;
+          <div className="mt-4 overflow-x-auto pb-1" onScroll={() => setHoverCell(null)}>
+            <div className="min-w-[820px]">
+              <div className="relative mb-1.5 ml-10 h-4">
+                {MONTH_SHORT_ID.map((m, mi) => {
+                  const firstDoy = Math.floor((new Date(timelineYear, mi, 1).getTime() - tlJan1.getTime()) / 86400000);
+                  const weekCol = Math.floor((tlOffset + firstDoy) / 7);
                   return (
-                    <div key={mi} className="grid grid-flow-col grid-rows-7 gap-[3px]">
-                      {Array.from({length: off}).map((__, bi) => (
-                        <span key={`b${bi}`} className="h-[11px] w-[11px]" />
-                      ))}
-                      {Array.from({length: dim}).map((__, di) => {
-                        const d = di + 1;
-                        const ds = `${y}-${String(mi + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                        const secs = yearMap.get(ds) ?? 0;
-                        const cls = secs <= 0 ? 'bg-[#EDEEF2]' : secs < 3600 ? 'bg-[#BFD4FF]' : secs < 14400 ? 'bg-[#5B8CFF]' : 'bg-[#1161FF]';
-                        return (
-                          <button
-                            key={ds}
-                            type="button"
-                            title={`${formatLongDate(ds)} · ${formatDuration(secs)}`}
-                            aria-label={formatLongDate(ds)}
-                            onClick={() => setSelectedDay(ds)}
-                            className={`h-[11px] w-[11px] rounded-[3px] transition-transform hover:scale-125 ${cls} ${ds === selectedDay ? 'ring-1 ring-[#171614] ring-offset-1' : ''}`}
-                          />
-                        );
-                      })}
-                    </div>
+                    <span key={m} className="absolute top-0 text-[11px] font-semibold text-black/50" style={{left: `${weekCol * 14}px`}}>
+                      {m}
+                    </span>
                   );
                 })}
+              </div>
+              <div className="flex gap-2">
+                <div className="grid w-8 shrink-0 grid-rows-7 gap-[3px]">
+                  {['Sen', '', 'Rab', '', 'Jum', '', ''].map((label, i) => (
+                    <span key={i} className="flex h-[11px] items-center text-[10px] font-bold text-black/45">{label}</span>
+                  ))}
+                </div>
+                <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{gridTemplateColumns: `repeat(${tlWeeks}, 11px)`}}>
+                  {Array.from({length: tlOffset}).map((__, bi) => (
+                    <span key={`b${bi}`} className="h-[11px] w-[11px]" />
+                  ))}
+                  {Array.from({length: tlDaysInYear}).map((__, di) => {
+                    const dt = new Date(tlJan1.getTime() + di * 86400000);
+                    const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                    const secs = tlMap.get(ds) ?? 0;
+                    const future = ds > todayString();
+                    const cls = future
+                      ? 'cursor-default bg-[#EDEEF2] opacity-45'
+                      : secs <= 0
+                        ? 'bg-[#EDEEF2]'
+                        : secs < 3600
+                          ? 'bg-[#BFD4FF]'
+                          : secs < 14400
+                            ? 'bg-[#5B8CFF]'
+                            : 'bg-[#1161FF]';
+                    const showHover = (el: HTMLElement) => {
+                      const r = el.getBoundingClientRect();
+                      setHoverCell({day: ds, seconds: secs, x: r.left + r.width / 2, y: r.top});
+                    };
+                    return (
+                      <button
+                        key={ds}
+                        type="button"
+                        disabled={future}
+                        aria-label={formatLongDate(ds)}
+                        onClick={() => setSelectedDay(ds)}
+                        onMouseEnter={(e) => showHover(e.currentTarget)}
+                        onMouseLeave={() => setHoverCell(null)}
+                        onFocus={(e) => showHover(e.currentTarget)}
+                        onBlur={() => setHoverCell(null)}
+                        className={`h-[11px] w-[11px] rounded-[3px] transition-transform ${future ? '' : 'hover:scale-125'} ${cls} ${ds === selectedDay ? 'ring-1 ring-[#171614] ring-offset-1' : ''}`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="mt-2 flex items-center justify-end gap-1 text-[11px] text-black/50">
+                <span>Sedikit</span>
+                {['bg-[#EDEEF2]', 'bg-[#BFD4FF]', 'bg-[#5B8CFF]', 'bg-[#1161FF]'].map((c) => (
+                  <span key={c} className={`h-[11px] w-[11px] rounded-[3px] ${c}`} />
+                ))}
+                <span>Banyak</span>
               </div>
             </div>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-black/10 pt-3 text-xs text-black/60">
-            <span><strong className="text-black">{yearSummary?.total_active_days ?? 0} Hari Aktif</strong> di {selectedDay.slice(0, 4)}</span>
+            <span><strong className="text-black">{timelineSummary?.total_active_days ?? 0} Hari Aktif</strong> di {timelineYear}</span>
             <span>
               Bulan Terbaik:{' '}
               <strong className="text-black">
-                {yearSummary?.best_month ? `${MONTH_LONG_ID[Number(yearSummary.best_month.month.slice(5, 7)) - 1]} (${yearSummary.best_month.percent}% hari aktif)` : 'belum ada data'}
+                {timelineSummary?.best_month ? `${MONTH_LONG_ID[Number(timelineSummary.best_month.month.slice(5, 7)) - 1]} (${timelineSummary.best_month.percent}% hari aktif)` : 'belum ada data'}
               </strong>
             </span>
           </div>
@@ -787,6 +861,15 @@ export default function App() {
           </section>
         </div>
       </section>
+
+      {hoverCell ? (
+        <div
+          className="pointer-events-none fixed z-[60] -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-semibold shadow-lg ring-1 ring-black/10"
+          style={{left: hoverCell.x, top: hoverCell.y - 8}}
+        >
+          {formatLongDate(hoverCell.day)} · {hoverCell.seconds > 0 ? `Aktif ${formatDuration(hoverCell.seconds)}` : 'Tidak ada aktivitas'}
+        </div>
+      ) : null}
 
       {selectedDetail ? (
         <div
@@ -1007,8 +1090,8 @@ export default function App() {
             {selectedDetail === 'timeline' && (
               <div className="flex flex-col">
                 {MONTH_LONG_ID.map((name, mi) => {
-                  const key = `${selectedDay.slice(0, 4)}-${String(mi + 1).padStart(2, '0')}`;
-                  const days = (yearSummary?.days ?? []).filter((d) => d.day.startsWith(key));
+                  const key = `${timelineYear}-${String(mi + 1).padStart(2, '0')}`;
+                  const days = (timelineSummary?.days ?? []).filter((d) => d.day.startsWith(key));
                   const secs = days.reduce((a, x) => a + x.seconds, 0);
                   return (
                     <div key={key} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
