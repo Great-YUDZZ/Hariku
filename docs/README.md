@@ -11,6 +11,7 @@ Folder ini adalah satu-satunya rumah dokumentasi teknis Hariku.
 | `USAGE.md` | Pemakaian CLI sehari-hari, pause, aplikasi privat, jurnal, dan hapus data. |
 | `GNOME_EXTENSION.md` | Cara ekstensi Shell membaca fokus window dan idle di Wayland. |
 | `DASHBOARD.md` | Tata letak bento cerah, palet warna, tipografi, dan cara menjalankan dashboard. |
+| `DEVELOPMENT.md` | Prasyarat pengembangan, menjalankan daemon dan dashboard dari source, pengujian, dan cara menerbitkan rilis. |
 | `TESTING.md` | Matriks pengujian per langkah, cara menjalankan ulang, dan batasan verifikasi. |
 | `TROUBLESHOOTING.md` | Gejala umum, penyebab, dan perbaikan. |
 
