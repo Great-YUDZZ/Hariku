@@ -441,6 +441,7 @@ impl ProcessTracker {
 struct OpenTrack {
     identity: TrackIdentity,
     album: String,
+    art_url: String,
     length_us: i64,
     started_at: i64,
     day: String,
@@ -495,6 +496,7 @@ impl MusicTracker {
             OpenTrack {
                 identity: snap.identity(),
                 album: snap.album.clone(),
+                art_url: snap.art_url.clone(),
                 length_us: snap.length_us,
                 started_at: at,
                 day: day.to_string(),
@@ -529,6 +531,7 @@ impl MusicTracker {
                 title: cur.identity.title.clone(),
                 artist: cur.identity.artist.clone(),
                 album: cur.album.clone(),
+                art_url: cur.art_url.clone(),
                 length_us: cur.length_us,
                 started_at: cur.started_at,
                 ended_at: at,
@@ -618,6 +621,9 @@ impl MusicTracker {
         if !snap.album.is_empty() {
             cur.album = snap.album.clone();
         }
+        if !snap.art_url.is_empty() {
+            cur.art_url = snap.art_url.clone();
+        }
         if snap.is_playing() {
             let elapsed_us = ((at - cur.last_poll_at).max(0)) * 1_000_000;
             match (snap.position_us, cur.last_position_us) {
@@ -663,6 +669,22 @@ impl MusicTracker {
         let players: Vec<String> = self.current_by_player.keys().cloned().collect();
         for player in players {
             self.finalize_player(&player, at, MusicEndReason::Interrupted, out);
+        }
+    }
+
+    /// artUrl lagu yang sedang tercatat dan diprioritaskan untuk status.
+    pub fn current_art(&self) -> Option<String> {
+        let mut tracks: Vec<&OpenTrack> = self.current_by_player.values().collect();
+        tracks.sort_by_key(|c| c.started_at);
+        let chosen = tracks
+            .iter()
+            .rev()
+            .find(|c| c.last_status == "Playing")
+            .or_else(|| tracks.last())?;
+        if chosen.art_url.is_empty() {
+            None
+        } else {
+            Some(chosen.art_url.clone())
         }
     }
 
@@ -766,6 +788,7 @@ mod tests {
             title: title.into(),
             artist: artist.into(),
             album: String::new(),
+            art_url: String::new(),
             length_us: 200_000_000,
             position_us: Some(pos_s * 1_000_000),
         }

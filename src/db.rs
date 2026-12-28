@@ -11,7 +11,7 @@ use std::path::Path;
 
 /// Versi skema saat ini. Migrasi dilakukan bertahap berdasarkan
 /// PRAGMA user_version, bukan dengan menghapus data pengguna.
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 /// Lapisan database tipis di atas satu koneksi SQLite.
 pub struct Db {
@@ -117,6 +117,13 @@ impl Db {
                 ",
             )?;
         }
+        if version < 3 {
+            // v3 menambah kolom art_url pada sesi musik untuk cover.
+            self.conn.execute(
+                "ALTER TABLE music_sessions ADD COLUMN art_url TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
         self.conn
             .pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(())
@@ -156,8 +163,8 @@ impl Db {
         self.conn.execute(
             "INSERT INTO music_sessions
              (player, track_id, title, artist, album, length_us, started_at, ended_at,
-              played_seconds, end_reason, is_replay, day)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+              played_seconds, end_reason, is_replay, art_url, day)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 s.player,
                 s.track_id,
@@ -170,6 +177,7 @@ impl Db {
                 s.played_seconds,
                 s.end_reason.as_str(),
                 s.is_replay as i64,
+                s.art_url,
                 s.day
             ],
         )
@@ -398,34 +406,62 @@ impl Db {
 
     fn top_tracks(&self, day_filter: &str, value: &str) -> Vec<TrackTotal> {
         let sql = format!(
-            "SELECT title, artist,
-                    SUM(played_seconds) AS played,
-                    COUNT(*) AS plays,
-                    SUM(CASE WHEN end_reason = 'skipped' THEN 1 ELSE 0 END) AS skips,
-                    SUM(CASE WHEN end_reason = 'completed' THEN 1 ELSE 0 END) AS completions,
-                    SUM(is_replay) AS replays
-             FROM music_sessions WHERE {day_filter}
-             GROUP BY title, artist ORDER BY played DESC LIMIT 10"
+            "SELECT title, artist, played_seconds, end_reason, is_replay, art_url
+             FROM music_sessions WHERE {day_filter} ORDER BY started_at DESC"
         );
         let mut stmt = match self.conn.prepare(&sql) {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         };
-        let collected: Vec<TrackTotal> = match stmt.query_map(params![value], |row| {
-            Ok(TrackTotal {
-                title: row.get(0)?,
-                artist: row.get(1)?,
-                played_seconds: row.get(2)?,
-                plays: row.get(3)?,
-                skips: row.get(4)?,
-                completions: row.get(5)?,
-                replays: row.get(6)?,
-            })
-        }) {
-            Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
-            Err(_) => Vec::new(),
-        };
-        collected
+        let rows: Vec<(String, String, i64, String, i64, String)> =
+            match stmt.query_map(params![value], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                ))
+            }) {
+                Ok(mapped) => mapped.filter_map(|r| r.ok()).collect(),
+                Err(_) => Vec::new(),
+            };
+        let mut totals: HashMap<(String, String), TrackTotal> = HashMap::new();
+        for (title, artist, played, reason, is_replay, art_url) in rows {
+            let entry = totals
+                .entry((title.clone(), artist.clone()))
+                .or_insert(TrackTotal {
+                    title,
+                    artist,
+                    played_seconds: 0,
+                    plays: 0,
+                    skips: 0,
+                    completions: 0,
+                    replays: 0,
+                    art_url: None,
+                });
+            entry.played_seconds += played;
+            entry.plays += 1;
+            if reason == "skipped" {
+                entry.skips += 1;
+            }
+            if reason == "completed" {
+                entry.completions += 1;
+            }
+            entry.replays += is_replay;
+            if entry.art_url.is_none() && !art_url.is_empty() {
+                entry.art_url = crate::icons::art_to_data_uri(&art_url);
+            }
+        }
+        let mut out: Vec<TrackTotal> = totals.into_values().collect();
+        out.sort_by(|a, b| {
+            b.played_seconds
+                .cmp(&a.played_seconds)
+                .then_with(|| a.title.cmp(&b.title))
+        });
+        out.truncate(10);
+        out
     }
 
     fn opened_apps(&self, day_filter: &str, value: &str) -> Vec<OpenedAppTotal> {
@@ -434,12 +470,13 @@ impl Db {
              FROM app_sessions WHERE {day_filter}
              GROUP BY app_id ORDER BY secs DESC, app_id ASC LIMIT 20"
         );
-        let collected: Vec<OpenedAppTotal> = match self.conn.prepare(&sql) {
+        let mut collected: Vec<OpenedAppTotal> = match self.conn.prepare(&sql) {
             Ok(mut stmt) => match stmt.query_map(params![value], |row| {
                 Ok(OpenedAppTotal {
                     app_id: row.get(0)?,
                     seconds: row.get(1)?,
                     sessions: row.get(2)?,
+                    icon: None,
                 })
             }) {
                 Ok(rows) => rows.filter_map(|r| r.ok()).collect(),
@@ -447,6 +484,9 @@ impl Db {
             },
             Err(_) => Vec::new(),
         };
+        for app in &mut collected {
+            app.icon = crate::icons::app_icon_data_uri(&app.app_id);
+        }
         collected
     }
 
@@ -483,6 +523,7 @@ impl Db {
         let mut out: Vec<ProjectTotal> = totals
             .into_iter()
             .map(|((folder, app_id), seconds)| ProjectTotal {
+                icon: crate::icons::app_icon_data_uri(&app_id),
                 folder,
                 app_id,
                 seconds,
@@ -622,6 +663,7 @@ pub struct TrackTotal {
     pub skips: i64,
     pub completions: i64,
     pub replays: i64,
+    pub art_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -653,6 +695,7 @@ pub struct OpenedAppTotal {
     pub app_id: String,
     pub seconds: i64,
     pub sessions: i64,
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -660,6 +703,7 @@ pub struct ProjectTotal {
     pub folder: String,
     pub app_id: String,
     pub seconds: i64,
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -816,6 +860,7 @@ mod tests {
             title: "Lagu A".into(),
             artist: "Artis A".into(),
             album: String::new(),
+            art_url: "https://example.com/cover.jpg".to_string(),
             length_us: 200_000_000,
             started_at: 200,
             ended_at: 400,
@@ -841,6 +886,10 @@ mod tests {
         assert_eq!(day.top_apps[0].seconds, 4200);
         assert_eq!(day.first_active_at, Some(100));
         assert_eq!(day.top_tracks[0].played_seconds, 200);
+        assert_eq!(
+            day.top_tracks[0].art_url.as_deref(),
+            Some("https://example.com/cover.jpg")
+        );
 
         let month = db.month_summary("2026-12").unwrap();
         assert_eq!(month.active_days, 1);

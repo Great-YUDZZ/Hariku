@@ -120,6 +120,7 @@ pub struct MusicSession {
     pub title: String,
     pub artist: String,
     pub album: String,
+    pub art_url: String,
     /// Panjang lagu dalam mikrodetik dari metadata MPRIS (mpris:length).
     pub length_us: i64,
     pub started_at: i64,
@@ -177,6 +178,7 @@ pub struct PlayerSnapshot {
     pub title: String,
     pub artist: String,
     pub album: String,
+    pub art_url: String,
     pub length_us: i64,
     pub position_us: Option<i64>,
 }

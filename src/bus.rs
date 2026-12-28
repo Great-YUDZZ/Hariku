@@ -110,11 +110,12 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
             .and_then(value_to_string)
             .unwrap_or_else(|| "Stopped".to_string());
         let position_us = get("Position").and_then(value_to_i64);
-        let (mut title, mut artist, mut album, mut length_us, mut track_id) = (
+        let (mut title, mut artist, mut album, mut length_us, mut track_id, mut art_url) = (
             String::new(),
             String::new(),
             String::new(),
             0i64,
+            String::new(),
             String::new(),
         );
         if let Some(Value::Dict(dict)) = get("Metadata") {
@@ -128,6 +129,7 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
                     "xesam:album" => album = value_to_string(val).unwrap_or_default(),
                     "mpris:length" => length_us = value_to_i64(val).unwrap_or(0),
                     "mpris:trackid" => track_id = value_to_string(val).unwrap_or_default(),
+                    "mpris:artUrl" => art_url = value_to_string(val).unwrap_or_default(),
                     _ => {}
                 }
             }
@@ -139,6 +141,7 @@ pub async fn poll_players(conn: &Connection) -> Vec<PlayerSnapshot> {
             title,
             artist,
             album,
+            art_url,
             length_us,
             position_us,
         });
@@ -332,6 +335,63 @@ fn is_session_component(app_id: &str) -> bool {
         || app_id.starts_with("org.gnome.RemoteDesktop.")
 }
 
+/// Nama binary dari entri autostart bawaan, dibangun sekali.
+fn autostart_binaries() -> &'static HashSet<String> {
+    static SET: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        let mut dirs = vec![std::path::PathBuf::from("/etc/xdg/autostart")];
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(std::path::PathBuf::from(home).join(".config/autostart"));
+        }
+        let mut set = HashSet::new();
+        for dir in dirs {
+            let Ok(read_dir) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in read_dir.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                if path.extension().is_none_or(|x| x != "desktop") {
+                    continue;
+                }
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in text.lines() {
+                    if let Some(exec) = line.trim().strip_prefix("Exec=") {
+                        if let Some(binary) = exec_binary_name(exec) {
+                            set.insert(binary);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        set
+    })
+}
+
+/// True bila proses berjalan sebagai layanan systemd, bukan aplikasi sesi pengguna.
+fn in_systemd_service(pid: u32) -> bool {
+    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/cgroup")) else {
+        return false;
+    };
+    let Some(path) = text.lines().last() else {
+        return false;
+    };
+    let mut seen_user_manager = false;
+    for segment in path.split('/') {
+        if segment.contains('@') && segment.ends_with(".service") {
+            seen_user_manager = true;
+            continue;
+        }
+        if segment.ends_with(".service") {
+            return true;
+        }
+        let _ = seen_user_manager;
+    }
+    false
+}
+
 /// Mengambil set app_id yang prosesnya sedang terlihat di /proc.
 pub fn poll_open_apps() -> HashSet<String> {
     let map = desktop_app_map();
@@ -358,6 +418,19 @@ pub fn poll_open_apps() -> HashSet<String> {
         let binary = String::from_utf8_lossy(first);
         let base = binary.rsplit('/').next().unwrap_or("");
         if base.is_empty() || base == "hariku" {
+            continue;
+        }
+        // Hanya aplikasi yang dibuka pengguna, bukan layanan bawaan.
+        if base == "distrobox" || base == "distrobox-enter" || base == "podman" || base == "docker" || base == "conmon" {
+            continue;
+        }
+        if String::from_utf8_lossy(&cmdline).to_lowercase().contains("distrobox") {
+            continue;
+        }
+        if autostart_binaries().contains(base) {
+            continue;
+        }
+        if in_systemd_service(pid) {
             continue;
         }
         if let Some(app_id) = map.get(base) {

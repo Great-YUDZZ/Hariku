@@ -46,9 +46,9 @@ Teks selalu ink gelap di atas pastel, sehingga kontrasnya tetap terbaca. Batang 
 
 | Tile | Isi | Sumber data |
 | --- | --- | --- |
-| Hari Ini | tanggal panjang sebagai satu-satunya tampilan tanggal, daftar maksimal lima aplikasi yang dibuka hari ini dengan durasinya di kanan tanpa grafik | `get_day_summary` |
+| Hari Ini | tanggal panjang sebagai satu-satunya tampilan tanggal, daftar maksimal lima aplikasi yang dibuka hari ini masing-masing dengan ikon aplikasinya dan durasinya di kanan tanpa grafik | `get_day_summary` |
 | Ringkasan | laptop menyala, rentang aktif, idle, total fokus, status merekam atau dijeda, tombol jeda dan lanjutkan | `get_day_summary`, `get_status`, dan `control` |
-| Musik | now playing berisi judul dan artis saja, maksimal dua lagu teratas hari ini berisi judul, artis, dan durasi saja tanpa player, hitungan, dan bar | `get_status` dan `get_day_summary` |
+| Musik | now playing berisi cover, judul, dan artis saja, maksimal dua lagu teratas hari ini berisi cover, judul, artis, dan durasi saja tanpa player, hitungan, dan bar | `get_status` dan `get_day_summary` |
 | Proyek Hari Ini | folder project dari judul window Zed, Antigravity, atau VS Code yang durasi fokusnya lebih dari satu jam, berisi nama folder, nama aplikasi, dan durasi | `get_day_summary` |
 | Bulan Ini | total aktif, musik didengar, laptop menyala, hari aktif, lagu, artis, dan aplikasi terlaris | `get_month_summary` |
 | Sedang Terbuka | aplikasi yang sedang terbuka sekarang beserta lamanya sudah terbuka, maksimal enam di card ringkas | `get_status` |

@@ -10,12 +10,14 @@ export interface OpenedAppTotal {
   app_id: string;
   seconds: number;
   sessions: number;
+  icon: string | null;
 }
 
 export interface ProjectTotal {
   folder: string;
   app_id: string;
   seconds: number;
+  icon: string | null;
 }
 
 export interface TrackTotal {
@@ -26,6 +28,7 @@ export interface TrackTotal {
   skips: number;
   completions: number;
   replays: number;
+  art_url: string | null;
 }
 
 export interface ArtistTotal {
@@ -72,6 +75,7 @@ export interface NowPlaying {
   player: string;
   title: string;
   artist: string;
+  art_url?: string | null;
 }
 
 export interface HarikuStatus {
@@ -80,7 +84,7 @@ export interface HarikuStatus {
   current_focus: [string, string | null] | null;
   now_playing: NowPlaying | null;
   known_players: string[];
-  open_apps?: {app_id: string; seconds: number}[];
+  open_apps?: {app_id: string; seconds: number; icon?: string | null}[];
 }
 
 export interface ControlResponse {

@@ -275,14 +275,19 @@ impl AggregatorState {
                     "private_apps": guard.private_apps(),
                     "current_focus": self.focus.current_focus(),
                     "now_playing": self.music.current_identity().map(|id| {
-                        serde_json::json!({"player": id.player, "title": id.title, "artist": id.artist})
+                        serde_json::json!({
+                            "player": id.player,
+                            "title": id.title,
+                            "artist": id.artist,
+                            "art_url": self.music.current_art().and_then(|u| crate::icons::art_to_data_uri(&u)),
+                        })
                     }),
                     "known_players": self.known_players.iter().collect::<Vec<_>>(),
                     "open_apps": self
                         .processes
                         .open_snapshot(at)
                         .iter()
-                        .map(|(app, secs)| serde_json::json!({"app_id": app, "seconds": secs}))
+                        .map(|(app, secs)| serde_json::json!({"app_id": app, "seconds": secs, "icon": crate::icons::app_icon_data_uri(app)}))
                         .collect::<Vec<_>>(),
                 });
                 ControlResponse::ok_data("status", data)

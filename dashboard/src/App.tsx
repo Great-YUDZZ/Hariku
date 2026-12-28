@@ -75,6 +75,23 @@ const DETAIL_META = {
 
 type DetailKind = keyof typeof DETAIL_META;
 
+function AppIcon({
+  icon,
+  boxClass = 'bg-white/80 text-[#171614]',
+}: {
+  icon?: string | null;
+  boxClass?: string;
+}) {
+  if (icon) {
+    return <img src={icon} alt="" className="h-6 w-6 shrink-0 object-contain" />;
+  }
+  return (
+    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ring-1 ring-black/5 ${boxClass}`}>
+      <AppWindow size={14} aria-hidden />
+    </span>
+  );
+}
+
 function BarRow({
   label,
   sub,
@@ -268,8 +285,9 @@ export default function App() {
           <ul className="flex flex-col">
             {day && day.opened_apps && day.opened_apps.length > 0 ? (
               day.opened_apps.slice(0, 5).map((app) => (
-                <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-white/25 py-2 last:border-b-0">
-                  <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                <li key={app.app_id} className="flex items-center gap-2.5 border-b border-white/25 py-2 last:border-b-0">
+                  <AppIcon icon={app.icon} boxClass="bg-white/20 text-white" />
+                  <span className="min-w-0 flex-1 truncate font-display font-bold">{app.app_id}</span>
                   <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
                 </li>
               ))
@@ -321,9 +339,13 @@ export default function App() {
         <Tile id="musik" title="Musik" icon={Music} variantClass="vivid-red" className="bento-flex bg-[#FC542B]" onExpand={() => setSelectedDetail('musik')}>
           {status?.now_playing ? (
             <div className="flex items-center gap-3 rounded-[14px] bg-white/90 p-2.5 ring-1 ring-white/70">
-              <span className="shrink-0 rounded-xl bg-[#E0441F] p-2.5 text-white">
-                <Music size={20} aria-hidden />
-              </span>
+              {status.now_playing.art_url ? (
+                <img src={status.now_playing.art_url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+              ) : (
+                <span className="shrink-0 rounded-xl bg-[#E0441F] p-2.5 text-white">
+                  <Music size={20} aria-hidden />
+                </span>
+              )}
               <div className="min-w-0">
                 <p className="font-mono text-[11px] font-bold tracking-wide text-[#8F261D] uppercase">Sedang diputar</p>
                 <p className="truncate font-display text-base font-bold">{status.now_playing.title}</p>
@@ -336,8 +358,13 @@ export default function App() {
           {day && day.top_tracks.length > 0 ? (
             <ul className="flex flex-col">
               {day.top_tracks.slice(0, 2).map((t) => (
-                <li key={`${t.title}-${t.artist}`} className="flex items-baseline justify-between gap-3 border-b border-black/20 py-2 last:border-b-0">
-                  <div className="min-w-0">
+                <li key={`${t.title}-${t.artist}`} className="flex items-center gap-2.5 border-b border-black/20 py-2 last:border-b-0">
+                  {t.art_url ? (
+                    <img src={t.art_url} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/80 text-[#E0441F]"><Music size={16} aria-hidden /></span>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{t.title}</p>
                     <p className="truncate text-xs text-black/70">{t.artist || 'tanpa artis'}</p>
                   </div>
@@ -368,8 +395,9 @@ export default function App() {
           {projectsOverHour.length > 0 ? (
             <ul className="flex flex-col">
               {projectsOverHour.slice(0, 3).map((p) => (
-                <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-white/25 py-2 last:border-b-0">
-                  <div className="min-w-0">
+                <li key={`${p.folder}-${p.app_id}`} className="flex items-center gap-2.5 border-b border-white/25 py-2 last:border-b-0">
+                  <AppIcon icon={p.icon} boxClass="bg-white/20 text-white" />
+                  <div className="min-w-0 flex-1">
                     <p className="truncate font-display font-bold">{p.folder}</p>
                     <p className="truncate font-mono text-xs text-white/75">{p.app_id}</p>
                   </div>
@@ -429,8 +457,9 @@ export default function App() {
             <>
               <ul className="flex flex-col">
                 {status.open_apps.slice(0, 6).map((app) => (
-                  <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/20 py-2 last:border-b-0">
-                    <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                  <li key={app.app_id} className="flex items-center gap-2.5 border-b border-black/20 py-2 last:border-b-0">
+                    <AppIcon icon={app.icon} />
+                    <span className="min-w-0 flex-1 truncate font-display font-bold">{app.app_id}</span>
                     <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
                   </li>
                 ))}
@@ -487,8 +516,9 @@ export default function App() {
                 {day && day.opened_apps && day.opened_apps.length > 0 ? (
                   <ul className="flex flex-col">
                     {day.opened_apps.slice(0, 20).map((app) => (
-                      <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
-                        <span className="min-w-0 truncate font-medium">{app.app_id}</span>
+                      <li key={app.app_id} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
+                        <AppIcon icon={app.icon} boxClass="bg-black/10 text-[#171614]" />
+                        <span className="min-w-0 flex-1 truncate font-medium">{app.app_id}</span>
                         <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
                       </li>
                     ))}
@@ -524,7 +554,11 @@ export default function App() {
               <div className="flex flex-col gap-4">
                 {status?.now_playing ? (
                   <div className="flex items-center gap-3 rounded-[14px] bg-[#FFF2EE] p-4 ring-1 ring-[#F0C0B2]">
-                    <span className="shrink-0 rounded-xl bg-[#E0441F] p-3 text-white"><Music size={24} aria-hidden /></span>
+                    {status.now_playing.art_url ? (
+                      <img src={status.now_playing.art_url} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                    ) : (
+                      <span className="shrink-0 rounded-xl bg-[#E0441F] p-3 text-white"><Music size={24} aria-hidden /></span>
+                    )}
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] font-bold tracking-wide text-[#8F261D] uppercase">Sedang diputar</p>
                       <p className="truncate font-display text-xl font-bold">{status.now_playing.title}</p>
@@ -538,8 +572,13 @@ export default function App() {
                 {day && day.top_tracks.length > 0 ? (
                   <ul className="flex flex-col">
                     {day.top_tracks.slice(0, 20).map((t) => (
-                      <li key={`${t.title}-${t.artist}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
-                        <div className="min-w-0">
+                      <li key={`${t.title}-${t.artist}`} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
+                        {t.art_url ? (
+                          <img src={t.art_url} alt="" className="h-10 w-10 shrink-0 rounded-md object-cover" />
+                        ) : (
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#FFF2EE] text-[#E0441F] ring-1 ring-[#F0C0B2]"><Music size={16} aria-hidden /></span>
+                        )}
+                        <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{t.title}</p>
                           <p className="truncate text-xs text-black/55">{t.artist || 'tanpa artis'}</p>
                         </div>
@@ -560,8 +599,9 @@ export default function App() {
                   {projectsOverHour.length > 0 ? (
                     <ul className="flex flex-col">
                       {projectsOverHour.slice(0, 20).map((p) => (
-                        <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
-                          <div className="min-w-0">
+                        <li key={`${p.folder}-${p.app_id}`} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
+                          <AppIcon icon={p.icon} boxClass="bg-black/10 text-[#171614]" />
+                          <div className="min-w-0 flex-1">
                             <p className="truncate font-display font-bold">{p.folder}</p>
                             <p className="truncate font-mono text-xs text-black/55">{p.app_id}</p>
                           </div>
@@ -578,8 +618,9 @@ export default function App() {
                   {day && day.projects && day.projects.length > 0 ? (
                     <ul className="flex flex-col">
                       {day.projects.slice(0, 20).map((p) => (
-                        <li key={`${p.folder}-${p.app_id}`} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
-                          <div className="min-w-0">
+                        <li key={`${p.folder}-${p.app_id}`} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
+                          <AppIcon icon={p.icon} boxClass="bg-black/10 text-[#171614]" />
+                          <div className="min-w-0 flex-1">
                             <p className="truncate font-medium">{p.folder}</p>
                             <p className="truncate font-mono text-xs text-black/55">{p.app_id}</p>
                           </div>
@@ -638,8 +679,9 @@ export default function App() {
                 {status && status.open_apps && status.open_apps.length > 0 ? (
                   <ul className="flex flex-col">
                     {status.open_apps.map((app) => (
-                      <li key={app.app_id} className="flex items-baseline justify-between gap-3 border-b border-black/10 py-2 last:border-b-0">
-                        <span className="min-w-0 truncate font-display font-bold">{app.app_id}</span>
+                      <li key={app.app_id} className="flex items-center gap-2.5 border-b border-black/10 py-2 last:border-b-0">
+                        <AppIcon icon={app.icon} boxClass="bg-black/10 text-[#171614]" />
+                        <span className="min-w-0 flex-1 truncate font-display font-bold">{app.app_id}</span>
                         <span className="shrink-0 font-mono font-bold tabular-nums">{formatDuration(app.seconds)}</span>
                       </li>
                     ))}
