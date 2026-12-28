@@ -664,27 +664,27 @@ export default function App() {
             </div>
           </header>
           <div className="mt-4 overflow-x-auto pb-1" onScroll={() => setHoverCell(null)}>
-            <div className="min-w-[820px]">
+            <div className="min-w-[1040px]">
               <div className="relative mb-1.5 ml-10 h-4">
                 {MONTH_SHORT_ID.map((m, mi) => {
                   const firstDoy = Math.floor((new Date(timelineYear, mi, 1).getTime() - tlJan1.getTime()) / 86400000);
                   const weekCol = Math.floor((tlOffset + firstDoy) / 7);
                   return (
-                    <span key={m} className="absolute top-0 text-[11px] font-semibold text-black/50" style={{left: `${weekCol * 14}px`}}>
+                    <span key={m} className="absolute top-0 text-[11px] font-semibold text-black/50" style={{left: `${weekCol * 19}px`}}>
                       {m}
                     </span>
                   );
                 })}
               </div>
               <div className="flex gap-2">
-                <div className="grid w-8 shrink-0 grid-rows-7 gap-[3px]">
+                <div className="grid w-8 shrink-0 grid-rows-7 gap-1">
                   {['Sen', '', 'Rab', '', 'Jum', '', ''].map((label, i) => (
-                    <span key={i} className="flex h-[11px] items-center text-[10px] font-bold text-black/45">{label}</span>
+                    <span key={i} className="flex h-[15px] items-center text-[10px] font-bold text-black/45">{label}</span>
                   ))}
                 </div>
-                <div className="grid grid-flow-col grid-rows-7 gap-[3px]" style={{gridTemplateColumns: `repeat(${tlWeeks}, 11px)`}}>
+                <div className="grid grid-flow-col grid-rows-7 gap-1" style={{gridTemplateColumns: `repeat(${tlWeeks}, 15px)`}}>
                   {Array.from({length: tlOffset}).map((__, bi) => (
-                    <span key={`b${bi}`} className="h-[11px] w-[11px]" />
+                    <span key={`b${bi}`} className="h-[15px] w-[15px]" />
                   ))}
                   {Array.from({length: tlDaysInYear}).map((__, di) => {
                     const dt = new Date(tlJan1.getTime() + di * 86400000);
@@ -715,7 +715,7 @@ export default function App() {
                         onMouseLeave={() => setHoverCell(null)}
                         onFocus={(e) => showHover(e.currentTarget)}
                         onBlur={() => setHoverCell(null)}
-                        className={`h-[11px] w-[11px] rounded-[3px] transition-transform ${future ? '' : 'hover:scale-125'} ${cls} ${ds === selectedDay ? 'ring-1 ring-[#171614] ring-offset-1' : ''}`}
+                        className={`h-[15px] w-[15px] rounded-[3px] transition-transform ${future ? '' : 'hover:scale-125'} ${cls} ${ds === selectedDay ? 'ring-1 ring-[#171614] ring-offset-1' : ''}`}
                       />
                     );
                   })}
@@ -724,7 +724,7 @@ export default function App() {
               <div className="mt-2 flex items-center justify-end gap-1 text-[11px] text-black/50">
                 <span>Sedikit</span>
                 {['bg-[#EDEEF2]', 'bg-[#BFD4FF]', 'bg-[#5B8CFF]', 'bg-[#1161FF]'].map((c) => (
-                  <span key={c} className={`h-[11px] w-[11px] rounded-[3px] ${c}`} />
+                  <span key={c} className={`h-[15px] w-[15px] rounded-[3px] ${c}`} />
                 ))}
                 <span>Banyak</span>
               </div>
