@@ -11,13 +11,13 @@
 <p align="center">
   <a href="https://github.com/Great-YUDZZ/Hariku/releases/tag/v1.0"><img src="https://img.shields.io/github/v/release/Great-YUDZZ/Hariku?color=1161FF&style=flat-square" alt="Versi rilis"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Great-YUDZZ/Hariku?color=FCBA01&style=flat-square" alt="Lisensi MIT"></a>
-  <img src="https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/Tauri%20v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2">
-  <img src="https://img.shields.io/badge/React%2019-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19">
-  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite">
-  <img src="https://img.shields.io/badge/GNOME%2048-4A86CF?style=flat-square&logo=gnome&logoColor=white" alt="GNOME 48">
-  <img src="https://img.shields.io/badge/Linux-000000?style=flat-square&logo=linux&logoColor=white" alt="Linux">
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust"></a>
+  <a href="https://tauri.app"><img src="https://img.shields.io/badge/Tauri%20v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2"></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React%2019-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19"></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
+  <a href="https://sqlite.org"><img src="https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite"></a>
+  <a href="https://www.gnome.org"><img src="https://img.shields.io/badge/GNOME%2048-4A86CF?style=flat-square&logo=gnome&logoColor=white" alt="GNOME 48"></a>
+  <a href="https://www.kernel.org"><img src="https://img.shields.io/badge/Linux-000000?style=flat-square&logo=linux&logoColor=white" alt="Linux"></a>
 </p>
 
 ## Fitur
