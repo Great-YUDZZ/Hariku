@@ -28,6 +28,7 @@ cp "$DASH_BIN" "$STAGE/bin/hariku-dashboard"
 cp -r "$REPO_DIR/gnome-extension/hariku_tracker" "$STAGE/gnome-extension/"
 cp "$REPO_DIR/systemd/hariku.service" "$STAGE/systemd/"
 cp "$REPO_DIR/scripts/install.sh" "$REPO_DIR/scripts/uninstall.sh" "$STAGE/scripts/"
+chmod 755 "$STAGE"/scripts/*.sh
 cp "$REPO_DIR/LICENSE" "$REPO_DIR/README.md" "$STAGE/"
 cp "$REPO_DIR/dashboard/src-tauri/icons/icon.png" "$STAGE/icons/hariku-dashboard.png"
 
