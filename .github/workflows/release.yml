@@ -35,7 +35,7 @@ jobs:
       - name: Build daemon
         run: cargo build --release
 
-      - name: Build dashboard dan bundel
+      - name: Build dashboard
         working-directory: dashboard
         run: npm run tauri build
 
@@ -45,8 +45,6 @@ jobs:
           bash scripts/package-release.sh "$VERSION"
           mkdir -p release-assets
           cp "dist-release/hariku-v${VERSION}-linux-x86_64.tar.gz" release-assets/
-          cp dashboard/src-tauri/target/release/bundle/deb/*.deb release-assets/
-          cp dashboard/src-tauri/target/release/bundle/appimage/*.AppImage release-assets/
           cd release-assets && sha256sum * > SHA256SUMS
 
       - name: Terbitkan GitHub Release

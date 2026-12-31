@@ -1,6 +1,6 @@
 [package]
 name = "hariku"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Pencatat aktivitas komputer lokal: aplikasi aktif, musik dari MPRIS, dan laporan bulanan. Berjalan sebagai daemon Rust ringan di Linux GNOME Wayland."
 license = "MIT"

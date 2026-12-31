@@ -2,6 +2,17 @@
 
 Semua perubahan penting Hariku dicatat di berkas ini. Formatnya mengikuti Keep a Changelog, dan nomor versi internal memakai semver tiga angka, sedangkan nama tag dan rilis publiknya memakai bentuk pendek seperti v1.0.
 
+## [1.1.0] - 2026-12-31
+
+### Diperbaiki
+
+- Script pemasangan di dalam tarball rilis sekarang selalu executable setelah pengemasan.
+- Logo aplikasi kini transparan tanpa background putih, baik di dalam aplikasi maupun pada ikon paketnya.
+
+### Berubah
+
+- Aset `.deb` dan AppImage dihapus dari rilis karena keduanya hanya berisi dashboard tanpa daemon pencatat, sehingga aplikasi terlihat tidak merekam apa pun setelah dipasang. Pemasangan lengkap sekarang selalu lewat tarball rilis yang berisi daemon, dashboard, ekstensi GNOME, dan unit systemd sekaligus.
+
 ## [1.0.0] - 2026-12-28
 
 Rilis publik pertama Hariku.
