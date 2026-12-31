@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Great-YUDZZ/Hariku/releases/tag/v1.0"><img src="https://img.shields.io/github/v/release/Great-YUDZZ/Hariku?color=1161FF&style=flat-square" alt="Versi rilis"></a>
+  <a href="https://github.com/Great-YUDZZ/Hariku/releases/tag/v1.1"><img src="https://img.shields.io/github/v/release/Great-YUDZZ/Hariku?color=1161FF&style=flat-square" alt="Versi rilis"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Great-YUDZZ/Hariku?color=FCBA01&style=flat-square" alt="Lisensi MIT"></a>
   <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust"></a>
   <a href="https://tauri.app"><img src="https://img.shields.io/badge/Tauri%20v2-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri v2"></a>
@@ -32,7 +32,7 @@
 
 ## Cara pasang dari rilis
 
-Unduh aset terbaru dari [halaman rilis](https://github.com/Great-YUDZZ/Hariku/releases/tag/v1.0), yaitu tarball untuk pemasangan lengkap, paket `.deb` untuk dashboard saja pada Debian atau Ubuntu, atau AppImage untuk dashboard portabel. Verifikasi unduhan dengan `sha256sum -c SHA256SUMS` bila checksum ikut diunduh.
+Unduh tarball rilis terbaru dari [halaman rilis](https://github.com/Great-YUDZZ/Hariku/releases/tag/v1.1). Tarball ini adalah pemasangan lengkap yang berisi daemon, dashboard, ekstensi GNOME, dan unit systemd sekaligus. Rilis v1.1 menggantikan v1.0 yang sempat menyediakan paket `.deb` dan AppImage berisi dashboard saja tanpa daemon pencatat, sehingga paket-paket itu tidak lagi diterbitkan. Verifikasi unduhan dengan `sha256sum -c SHA256SUMS` bila checksum ikut diunduh.
 
 Pemasangan lengkap yang direkomendasikan memakai tarball, karena tarball berisi daemon, dashboard, ekstensi GNOME, unit systemd, dan script pasang dalam satu paket:
 
@@ -76,7 +76,7 @@ hariku note "catatan hari ini" --mood senang
 | Dashboard | Tauri v2, React 19, TypeScript, Vite, Tailwind CSS v4 | Menampilkan bento vivid, kalender custom, timeline, dan modal detail. |
 | Tipografi | Outfit, Plus Jakarta Sans, Space Mono | Judul dan angka besar, teks isi, dan label durasi yang tabular. |
 | Autostart | systemd user service | Menjalankan daemon sejak login tanpa jendela terminal yang terbuka. |
-| Rilis | GitHub Actions | Membangun paket `.deb`, AppImage, dan tarball dari tag versi. |
+| Rilis | GitHub Actions | Membangun tarball pemasangan lengkap dari tag versi. |
 
 ## Struktur folder
 

@@ -84,7 +84,7 @@ Rilis publik dibuat dari tag versi yang dipush ke GitHub. Nomor field versi inte
 1. Naikkan versi internal di `Cargo.toml`, `dashboard/package.json`, `dashboard/src-tauri/Cargo.toml`, dan `dashboard/src-tauri/tauri.conf.json` secara serentak.
 2. Tulis catatan perubahan versi baru di `CHANGELOG.md`, jalankan `cargo test`, build frontend, dan pemeriksaan backend Tauri.
 3. Commit perubahan versi dan changelog, lalu buat tag dengan `git tag v1.0` dan push tag dengan `git push origin v1.0`.
-4. Workflow di `.github/workflows/release.yml` akan membangun daemon release, bundel Tauri `.deb` dan AppImage, tarball pemasangan lengkap lewat `scripts/package-release.sh`, dan file `SHA256SUMS`, lalu menerbitkan GitHub Release dari tag tersebut.
+4. Workflow di `.github/workflows/release.yml` akan membangun daemon release, binary dashboard, tarball pemasangan lengkap lewat `scripts/package-release.sh`, dan file `SHA256SUMS`, lalu menerbitkan GitHub Release dari tag tersebut.
 5. Periksa halaman release untuk memastikan semua aset terunggah, lalu perbarui README dan dokumentasi bila ada perubahan tampilan atau cara pemasangan.
 
 ## Arsitektur singkat untuk pengembang baru
